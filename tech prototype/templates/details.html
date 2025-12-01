@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CryptoFilter App - {{ crypto.symbol }} Analysis</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+
+        body {
+            font-family: sans-serif;
+            margin: 0;
+            background-color: #e0e0e0;
+            color: #333;
+        }
+        .header-top {
+            background-color: #3498db;
+            color: white;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .header-top h1 {
+            margin: 0;
+            font-size: 24px;
+            color: white;
+        }
+        .menu-button {
+            padding: 8px 15px;
+            background-color: #2980b9;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            text-decoration: none;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 20px auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .analysis-content {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+        }
+        .left-panel {
+            flex: 2;
+            padding-right: 20px;
+        }
+        .right-panel {
+            flex: 1;
+            padding: 15px;
+            background-color: #f8f8f8;
+            border-radius: 5px;
+        }
+
+        .navigation-buttons {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            align-items: center;
+        }
+        .back-button, .toggle-view-button {
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+        }
+        .back-button {
+            background-color: #6c757d;
+            border-color: #6c757d;
+            color: white;
+        }
+        .back-button:hover {
+            background-color: #5a6268;
+            border-color: #545b62;
+        }
+        .back-button .arrow { margin-right: 8px; }
+
+        .toggle-view-button {
+            background-color: #17a2b8;
+            border-color: #17a2b8;
+            color: white;
+        }
+        .toggle-view-button:hover {
+            background-color: #138496;
+            border-color: #138496;
+        }
+
+        .chart-area {
+            border: 1px solid #ccc;
+            height: 300px;
+            background-color: #e9e9e9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #666;
+            margin-top: 0;
+            position: relative;
+            overflow-x: auto;
+        }
+        .indicators h3 {
+            margin-top: 0;
+            font-size: 18px;
+            font-weight: bold;
+        }
+        .indicators p { margin: 5px 0; }
+        .recommendation {
+            font-weight: bold;
+            font-size: 18px;
+            color: #dc3545;
+        }
+        .historical-table {
+            font-size: 12px;
+            width: 100%;
+            margin-top: 10px;
+        }
+        .historical-table th, .historical-table td {
+            text-align: center;
+            white-space: nowrap;
+        }
+    </style>
+</head>
+<body>
+    <div class="header-top">
+        <h1>CryptoFilter App</h1>
+        <a href="#" class="menu-button">Menu</a>
+    </div>
+
+    <div class="container">
+        <h2>{{ crypto.symbol }} Analysis</h2>
+        <p class="last-updated">Last Updated: {{ crypto.last_updated }}</p>
+
+        <div class="navigation-buttons">
+            <a href="{{ url_for('dashboard') }}" class="btn btn-secondary back-button"><span class="arrow">←</span> Back to List</a>
+            <button id="toggleViewButton" class="btn toggle-view-button">Show Raw Data</button>
+        </div>
+
+        <div class="analysis-content">
+            <div class="left-panel">
+                <h3>Price Chart Area</h3>
+                <div class="card chart-area">
+                    <div class="card-body text-center" style="width: 100%; height: 100%;">
+
+                        <div id="chartSvgView" style="display: block; width: 100%; height: 100%; position: absolute; top: 0; left: 0;">
+                            <svg width="100%" height="100%" viewBox="0 0 400 300" preserveAspectRatio="none">
+
+                                <line x1="20" y1="280" x2="380" y2="280" stroke="#999" stroke-width="2"/>
+                                <text x="200" y="295" text-anchor="middle" fill="#666" font-size="12">Date</text>
+
+                                <line x1="20" y1="20" x2="20" y2="280" stroke="#999" stroke-width="2"/>
+                                <text x="10" y="150" text-anchor="middle" transform="rotate(-90 10 150)" fill="#666" font-size="12">Price</text>
+
+                                <polyline fill="none" stroke="#dc3545" stroke-width="2" points="
+                                    20,250
+                                    70,200
+                                    120,220
+                                    170,180
+                                    220,100
+                                    270,150
+                                    320,120
+                                    370,80
+                                "/>
+                            </svg>
+                        </div>
+
+                        <div id="historicalTableView" style="display: none; width: 100%; height: 100%; padding: 15px;">
+                            <p style="margin-bottom: 10px; font-weight: bold;">Последни 10 записи:</p>
+                            {% if crypto.full_history %}
+                                <table class="table table-sm table-bordered historical-table">
+                                    <thead>
+                                        <tr>
+                                            {% for key in crypto.full_history[0].keys() %}
+                                                <th>{{ key }}</th>
+                                            {% endfor %}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for row in crypto.full_history %}
+                                            <tr>
+                                                {% for value in row.values() %}
+                                                    <td>{{ value }}</td>
+                                                {% endfor %}
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            {% else %}
+                                <p>Нема достапни историски податоци за прикажување.</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="right-panel">
+                <h3>Technical Indicators</h3>
+                <p>Simple Moving Average: <span class="badge bg-secondary">N/A </span></p>
+                <p>Current Price: <span class="badge bg-info text-dark">{{ crypto.price }}</span></p>
+                <p>Daily Change: <span class="badge bg-secondary">N/A </span></p>
+                <p>Oscillators: <span class="badge bg-secondary">N/A </span></p>
+                <p class="recommendation">Recommendation: <span class="badge bg-secondary">N/A</span></p>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const toggleButton = document.getElementById('toggleViewButton');
+            const chartView = document.getElementById('chartSvgView');
+            const tableView = document.getElementById('historicalTableView');
+
+            chartView.style.display = 'block';
+            tableView.style.display = 'none';
+            toggleButton.textContent = 'Show Raw Data';
+
+            toggleButton.addEventListener('click', function() {
+                if (chartView.style.display === 'none') {
+
+                    chartView.style.display = 'block';
+                    tableView.style.display = 'none';
+                    toggleButton.textContent = 'Show Raw Data';
+                } else {
+
+                    chartView.style.display = 'none';
+                    tableView.style.display = 'block';
+                    toggleButton.textContent = 'Show Chart';
+                }
+            });
+        });
+    </script>
+</body>
+</html>
