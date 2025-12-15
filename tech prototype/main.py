@@ -3,7 +3,7 @@ import pandas as pd
 import time
 import filters
 import config
-from data.testing_timer import clean_history_data
+from testing_timer import clean_history_data
 
 
 def main():
