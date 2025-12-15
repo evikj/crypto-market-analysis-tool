@@ -4,10 +4,11 @@ import time
 import filters
 import config
 from testing_timer import clean_history_data
-
+from database import init_db
 
 def main():
     clean_history_data()
+    init_db()
     start_time = time.time()
     #total_start = pd.Timestamp.now()
     print("=== STARTING CRYPTO PIPELINE ===")
