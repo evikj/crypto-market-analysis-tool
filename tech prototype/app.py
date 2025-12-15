@@ -1,26 +1,27 @@
 from flask import Flask, render_template, url_for, redirect
 import pandas as pd
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 import sqlite3
 from database import DB_FILE
 
-app = Flask(__name__)
+from lstm_module.prediction_service import predict_next_price_lstm
 
+app = Flask(__name__)
 
 DATA_FOLDER = os.path.join(os.path.dirname(__file__), 'data')
 SYMBOLS_FILE = os.path.join(DATA_FOLDER, 'filter_1_symbols.csv')
 
+LSTM_LOOKBACK = 30
+
 
 def get_db_connection():
-
     conn = sqlite3.connect(DB_FILE)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def load_dashboard_data_simple(limit=None):
-
     crypto_summaries = []
     conn = None
     try:
@@ -57,7 +58,6 @@ def load_dashboard_data_simple(limit=None):
 
 
 def load_crypto_full_history_for_display(symbol):
-
     details = None
     conn = None
     try:
@@ -80,12 +80,37 @@ def load_crypto_full_history_for_display(symbol):
             )
             latest_data = cursor.fetchone()
 
+            future_prediction = "N/A"
+            cursor.execute(
+                "SELECT predicted_price FROM lstm_predictions WHERE symbol = ? ORDER BY date DESC LIMIT 1",
+                (symbol,)
+            )
+            lstm_res = cursor.fetchone()
+            if lstm_res and lstm_res['predicted_price'] is not None:
+                future_prediction = f"${lstm_res['predicted_price']:.2f}"
+            else:
+                cursor.execute(
+                    "SELECT close FROM historical_data WHERE symbol = ? ORDER BY date DESC LIMIT ?",
+                    (symbol, LSTM_LOOKBACK)
+                )
+                last_n_days_close_prices = [row['close'] for row in cursor.fetchall()]
+                last_n_days_close_prices.reverse()
+                if len(last_n_days_close_prices) == LSTM_LOOKBACK:
+                    try:
+                        predicted_val = predict_next_price_lstm(last_n_days_close_prices)
+                        future_prediction = f"${predicted_val:.2f} "
+                    except Exception as e:
+                        print(f"Ad-hoc LSTM prediction failed for {symbol}: {e}")
+                        future_prediction = "Ad-hoc Failed"
+                else:
+                    future_prediction = "Not enough history for LSTM (need 30 days)"
+
             details = {
                 'symbol': symbol,
                 'price': f"${latest_data['close']:.2f}",
                 'last_updated': latest_data['date'],
                 'full_history': history_for_display,
-
+                'lstm_prediction': future_prediction
             }
     except sqlite3.Error as e:
         print(f"Database error loading crypto details for {symbol}: {e}")
