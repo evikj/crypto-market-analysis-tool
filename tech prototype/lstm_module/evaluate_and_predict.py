@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 import joblib
-from tensorflow.keras.models import load_model
+from keras.models import load_model
 from sklearn.metrics import mean_squared_error, r2_score, mean_absolute_percentage_error
 import math
 import matplotlib.pyplot as plt
