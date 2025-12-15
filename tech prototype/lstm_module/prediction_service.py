@@ -10,7 +10,6 @@ _model = None
 _scaler = None
 
 
-
 def _load_resources():
     global _model, _scaler
     if _model is None or _scaler is None:
