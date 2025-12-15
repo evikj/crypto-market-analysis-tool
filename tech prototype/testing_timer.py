@@ -4,33 +4,43 @@ import time
 import pandas as pd
 import filters
 import config
-
+import sqlite3
+from database import DB_FILE, init_db
 
 def clean_history_data():
-
     print("=== CLEANING OLD DATA ===")
 
-    files = glob.glob(os.path.join(config.DATA_DIR, "*.csv"))
+    conn = None
+    try:
+        conn = sqlite3.connect(DB_FILE)
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM historical_data")
 
+        conn.commit()
+        print("Cleaned historical_data table in DB.")
+    except sqlite3.Error as e:
+        print(f"Database error during cleaning: {e}")
+    finally:
+        if conn:
+            conn.close()
+
+    files = glob.glob(os.path.join(config.DATA_DIR, "*.csv"))
     deleted_count = 0
     for f in files:
-
-        if "filter_1_symbols.csv" in f:
+        if "filter_1_symbols.csv" in f or "crypto_analysis.db" in f:
             continue
-
         try:
             os.remove(f)
             deleted_count += 1
         except Exception as e:
-            print(f"Error deleting {f}: {e}")
-
-    print(f"Deleted {deleted_count} history files.\n")
+            print(f"Error deleting old CSV {f}: {e}")
+    print(f"Deleted {deleted_count} old CSV history files.\n")
 
 
 def run_benchmark(worker_count):
 
     clean_history_data()
-
+    init_db()
     print(f"=== STARTING BENCHMARK WITH {worker_count} WORKERS ===")
     start_time = time.time()
 

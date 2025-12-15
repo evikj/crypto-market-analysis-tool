@@ -5,7 +5,8 @@ import pandas as pd
 from datetime import datetime,timedelta
 import concurrent.futures
 import config
-
+import sqlite3
+from database import DB_FILE
 
 #helper functions
 
@@ -96,18 +97,23 @@ def save_filter_1_output(crypto_list):
 
 #filter 2 inspector
 def check_last_date(symbol):
-    file_path = os.path.join(config.DATA_DIR, f"{symbol}.csv")
     last_date = None
-
-    if os.path.exists(file_path):
-        try:
-            df = pd.read_csv(file_path)
-            if not df.empty:
-                last_date_str = df['Date'].max()
-                last_date = pd.to_datetime(last_date_str)
-        except:
-            pass  #if corrupt starting again
-
+    conn = None
+    try:
+        conn = sqlite3.connect(DB_FILE)
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT MAX(date) FROM historical_data WHERE symbol = ?",
+            (symbol,)
+        )
+        result = cursor.fetchone()[0]
+        if result:
+            last_date = pd.to_datetime(result)
+    except sqlite3.Error as e:
+        print(f"Database error checking last date for {symbol}: {e}")
+    finally:
+        if conn:
+            conn.close()
     return {'symbol': symbol, 'last_date': last_date}
 
 
@@ -122,51 +128,67 @@ def filter_2_check_dates(symbol_list):
 
 # filter 3 downloader
 
+
 def download_missing_data(task):
     symbol = task['symbol']
     last_date = task['last_date']
 
+    start_date = None
     if last_date is None:
         start_date = datetime.now() - timedelta(days=365 * 10)
-        mode = 'w'  #write
     else:
-        start_date = last_date + timedelta(days=1) #start at next day
-        mode = 'a'  #append
+        start_date = last_date + timedelta(days=1)
 
         if start_date > datetime.now():
             return f"{symbol}: Already up to date."
 
     start_ts = int(start_date.timestamp() * 1000)
-    file_path = os.path.join(config.DATA_DIR, f"{symbol}.csv")
 
     all_data = []
     current_ts = start_ts
 
-    #pagination
     while True:
         data = get_binance_data(symbol, current_ts)
         if not data: break
 
         all_data.extend(data)
-        last_entry_ts = data[-1][6]  #close time
+        last_entry_ts = data[-1][6]
         current_ts = last_entry_ts + 1
 
         if len(data) < 1000: break
-        time.sleep(0.1)  #rate limit
+        time.sleep(0.1)
 
     if all_data:
-        cols = ['Open Time', 'Open', 'High', 'Low', 'Close', 'Volume', 'CT', 'QAV', 'NT', 'TBB', 'TBQ', 'I']
+        cols = ['Open Time', 'Open', 'High', 'Low', 'Close', 'Volume', 'Close Time', 'QAV', 'NT', 'TBB', 'TBQ',
+                'Ignore']
         df = pd.DataFrame(all_data, columns=cols)
 
-        num_cols = ['Open', 'High', 'Low', 'Close', 'Volume']
+        num_cols = ['Open', 'High', 'Low', 'Close', 'Volume', 'QAV', 'NT', 'TBB', 'TBQ']
         df[num_cols] = df[num_cols].apply(pd.to_numeric, errors='coerce')
+
         df['Date'] = pd.to_datetime(df['Open Time'], unit='ms').dt.strftime('%Y-%m-%d')
 
-        final_df = df[['Date', 'Open', 'High', 'Low', 'Close', 'Volume']]
-        write_header = True if mode == 'w' else False
-        final_df.to_csv(file_path, mode=mode, index=False, header=write_header)
+        df['symbol'] = symbol
 
-        return f"{symbol}: {'Updated' if mode == 'a' else 'Created'} {len(final_df)} records."
+        final_df = df[['symbol', 'Date', 'Open', 'High', 'Low', 'Close', 'Volume']].copy()
+
+        conn = None
+        try:
+            conn = sqlite3.connect(DB_FILE)
+
+            final_df.to_sql('historical_data', conn, if_exists='append', index=False)
+            if last_date is None:
+                return f"{symbol}: Created {len(final_df)} records in DB."
+            else:
+                return f"{symbol}: Updated {len(final_df)} records in DB."
+        except sqlite3.IntegrityError:
+            return f"{symbol}: No new unique records to add."
+        except sqlite3.Error as e:
+            print(f"Database error writing for {symbol}: {e}")
+            return f"{symbol}: DB Write Failed."
+        finally:
+            if conn:
+                conn.close()
 
     return f"{symbol}: No new data."
 

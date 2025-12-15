@@ -4,8 +4,8 @@ import yfinance as yf
 import joblib
 
 from sklearn.preprocessing import MinMaxScaler
-from tensorflow.keras.models import Sequential
-from tensorflow.keras.layers import Dense, LSTM, Dropout
+from keras.models import Sequential
+from keras.layers import Dense, LSTM, Dropout
 
 COIN = 'BTC-USD'
 LOOKBACK = 30
