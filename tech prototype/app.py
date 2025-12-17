@@ -8,6 +8,7 @@ from database import DB_FILE
 
 from lstm_module.prediction_service import predict_next_price_lstm
 from analytics_module.sentiment_analyzer import analyze_sentiment
+from on_chain.on_chain_metrics import get_on_chain_metrics
 
 app = Flask(__name__)
 
@@ -169,6 +170,20 @@ def load_crypto_full_history_for_display(symbol):
                     )
                 except Exception as e:
                     print(f"Sentiment analysis failed for {symbol}: {e}")
+
+            on_chain_data = None
+            try:
+                # Ова ќе врати вистински податоци за BTC, а симулирани за другите
+                on_chain_data = get_on_chain_metrics(symbol)
+            except Exception as e:
+                print(f"On-Chain fetch failed for {symbol}: {e}")
+                on_chain_data = {
+                    'active_addresses': "N/A",
+                    'transaction_count': "N/A",
+                    'hash_rate': "N/A",
+                    'whale_count': "N/A",
+                    'nvt_ratio': "N/A"
+                }
 
 
             details = {
