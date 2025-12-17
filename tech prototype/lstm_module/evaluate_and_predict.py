@@ -61,9 +61,9 @@ def save_lstm_evaluation_results(symbol, evaluation_date, rmse, mape, r2):
         conn = sqlite3.connect(DB_FILE)
         cursor = conn.cursor()
         cursor.execute('''
-            INSERT OR REPLACE INTO lstm_predictions (symbol, date, predicted_price, rmse, mape, r2_score)
-            VALUES (?, ?, ?, ?, ?, ?)
-        ''', (symbol, evaluation_date, None, rmse, mape, r2))
+                        INSERT OR REPLACE INTO lstm_predictions (symbol, date, predicted_price, rmse, mape, r2_score)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    ''', (symbol, evaluation_date, None, float(rmse), float(mape), float(r2)))
         conn.commit()
         print(f"LSTM evaluation results saved to DB for {symbol}.")
     except sqlite3.Error as e:
@@ -78,9 +78,9 @@ def save_lstm_prediction(symbol, prediction_date, predicted_price, rmse=None, ma
         conn = sqlite3.connect(DB_FILE)
         cursor = conn.cursor()
         cursor.execute('''
-            INSERT OR REPLACE INTO lstm_predictions (symbol, date, predicted_price, rmse, mape, r2_score)
-            VALUES (?, ?, ?, ?, ?, ?)
-        ''', (symbol, prediction_date, predicted_price, rmse, mape, r2_score))
+                        INSERT OR REPLACE INTO lstm_predictions (symbol, date, predicted_price, rmse, mape, r2_score)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    ''', (symbol, prediction_date, float(predicted_price), rmse, mape, r2_score))
         conn.commit()
         print(f"LSTM prediction for {symbol} on {prediction_date} saved to DB.")
     except sqlite3.Error as e:

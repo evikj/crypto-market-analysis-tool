@@ -109,7 +109,13 @@ def load_crypto_full_history_for_display(symbol):
             )
             lstm_res = cursor.fetchone()
             if lstm_res and lstm_res['predicted_price'] is not None:
-                future_prediction = f"${lstm_res['predicted_price']:.2f}"
+                try:
+                    predicted_val_float = float(str(lstm_res['predicted_price']))
+                    future_prediction = f"${predicted_val_float:.2f}"
+                except (ValueError, TypeError) as conv_err:
+                    print(
+                        f"Error converting LSTM predicted_price to float for {symbol}: {conv_err}. Value: {lstm_res['predicted_price']}")
+                    future_prediction = "Conversion Error"
             else:
                 cursor.execute(
                     "SELECT close FROM historical_data WHERE symbol = ? ORDER BY date DESC LIMIT ?",
@@ -120,7 +126,7 @@ def load_crypto_full_history_for_display(symbol):
                 if len(last_n_days_close_prices) == LSTM_LOOKBACK:
                     try:
                         predicted_val = predict_next_price_lstm(last_n_days_close_prices)
-                        future_prediction = f"${predicted_val:.2f} (Ad-hoc)"
+                        future_prediction = f"${predicted_val:.2f} "
                     except Exception as e:
                         print(f"Ad-hoc LSTM prediction failed for {symbol}: {e}")
                         future_prediction = "Ad-hoc Failed"
