@@ -41,7 +41,7 @@ def prepare_data(df):
         y.append(scaled_data[i, 0])
 
     X, y = np.array(X), np.array(y)
-    # Reshape LSTM: (samples, time steps, features)
+
     X = np.reshape(X, (X.shape[0], X.shape[1], 1))
 
     return X, y, scaler

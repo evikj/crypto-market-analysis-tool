@@ -65,4 +65,12 @@ def analyze_sentiment(symbol):
     }
 
 if __name__ == "__main__":
-    print(analyze_sentiment("Bitcoin"))
+    print("\n--- Sentiment Analysis Example (Bitcoin) ---")
+    results = analyze_sentiment("Bitcoin")
+    print(f"Overall Sentiment: {results['label']}")
+    print(f"Score: {results['score']}")
+    print(f"Subjectivity: {results['subjectivity']}")
+    print("News Headlines:")
+    for headline in results['headlines']:
+        print(f"- {headline}")
+    print("--- End Sentiment Analysis Example ---")

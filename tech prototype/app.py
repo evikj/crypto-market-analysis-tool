@@ -5,9 +5,9 @@ from datetime import datetime, timedelta
 import sqlite3
 from database import DB_FILE
 
-# Импорти за аналитички модули
+
 from lstm_module.prediction_service import predict_next_price_lstm
-from analytics_module.sentiment_analyzer import analyze_sentiment  # НОВ ИМПОРТ за Sentiment анализа
+from analytics_module.sentiment_analyzer import analyze_sentiment
 
 app = Flask(__name__)
 
@@ -23,7 +23,6 @@ def get_db_connection():
     return conn
 
 
-# НОВА ФУНКЦИЈА: Зачувување на Sentiment резултати во DB
 def save_sentiment_results_to_db(symbol, date, source, score, label, raw_text):
     conn = None
     try:
@@ -101,7 +100,6 @@ def load_crypto_full_history_for_display(symbol):
             )
             latest_data = cursor.fetchone()
 
-            # --- LSTM Предвидување Логика ---
             future_prediction = "N/A"
             cursor.execute(
                 "SELECT predicted_price FROM lstm_predictions WHERE symbol = ? ORDER BY date DESC LIMIT 1",
@@ -132,16 +130,14 @@ def load_crypto_full_history_for_display(symbol):
                         future_prediction = "Ad-hoc Failed"
                 else:
                     future_prediction = "Not enough history for LSTM (need 30 days)"
-            # --- Крај на LSTM Предвидување Логика ---
 
-            # --- Sentiment Анализа Логика ---
             sentiment_analysis_results = {
                 'score': "N/A",
                 'label': "N/A",
                 'color': "text-secondary",
                 'headlines': []
             }
-            # Прво, обиди се да ги прочиташ зачуваните резултати од DB
+
             cursor.execute(
                 "SELECT sentiment_score, sentiment_label, raw_text FROM sentiment_results WHERE symbol = ? ORDER BY date DESC LIMIT 1",
                 (symbol,)
@@ -150,7 +146,7 @@ def load_crypto_full_history_for_display(symbol):
             if saved_sentiment:
                 sentiment_analysis_results['score'] = round(saved_sentiment['sentiment_score'], 3)
                 sentiment_analysis_results['label'] = saved_sentiment['sentiment_label']
-                sentiment_analysis_results['headlines'] = [saved_sentiment['raw_text']]  # Може да биде само еден текст
+                sentiment_analysis_results['headlines'] = [saved_sentiment['raw_text']]
                 if saved_sentiment['sentiment_label'] == 'POSITIVE':
                     sentiment_analysis_results['color'] = "text-success"
                 elif saved_sentiment['sentiment_label'] == 'NEGATIVE':
@@ -158,7 +154,7 @@ def load_crypto_full_history_for_display(symbol):
                 else:
                     sentiment_analysis_results['color'] = "text-warning"
             else:
-                # Ако нема зачувани резултати, изврши нова анализа
+
                 try:
                     sa_results = analyze_sentiment(symbol)
                     sentiment_analysis_results = sa_results
@@ -173,7 +169,7 @@ def load_crypto_full_history_for_display(symbol):
                     )
                 except Exception as e:
                     print(f"Sentiment analysis failed for {symbol}: {e}")
-            # --- Крај на Sentiment Анализа Логика ---
+
 
             details = {
                 'symbol': symbol,
@@ -181,7 +177,7 @@ def load_crypto_full_history_for_display(symbol):
                 'last_updated': latest_data['date'],
                 'full_history': history_for_display,
                 'lstm_prediction': future_prediction,
-                'sentiment_results': sentiment_analysis_results  # НОВА ЛИНИЈА ВО РЕЧНИКОТ
+                'sentiment_results': sentiment_analysis_results
             }
     except sqlite3.Error as e:
         print(f"Database error loading crypto details for {symbol}: {e}")

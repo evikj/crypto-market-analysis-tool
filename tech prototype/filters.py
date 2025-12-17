@@ -8,7 +8,6 @@ import config
 import sqlite3
 from database import DB_FILE
 
-#helper functions
 
 def get_binance_available_symbols():
     url = "https://api.binance.com/api/v3/exchangeInfo"
@@ -44,7 +43,7 @@ def get_binance_data(symbol, start_time_ms):
         print(f"Exception fetching {symbol}: {e}")
         return []
 
-# creating the list
+
 def filter_1_get_crypto_list():
 
     print("Start Filter 1: Fetching top 1000 coins...")
@@ -85,7 +84,6 @@ def filter_1_get_crypto_list():
 
 
 def save_filter_1_output(crypto_list):
-    #saving in csv file defined in config
     df = pd.DataFrame(crypto_list, columns=['symbol'])
 
     if not os.path.exists(config.DATA_DIR):
@@ -94,8 +92,6 @@ def save_filter_1_output(crypto_list):
     df.to_csv(config.FILTER_1_FILE, index=False)
     print(f"Successfully saved {len(crypto_list)} symbols to {config.FILTER_1_FILE}")
 
-
-#filter 2 inspector
 def check_last_date(symbol):
     last_date = None
     conn = None
@@ -126,7 +122,6 @@ def filter_2_check_dates(symbol_list):
     print("Filter 2 Check Complete.")
     return tasks
 
-# filter 3 downloader
 
 
 def download_missing_data(task):
