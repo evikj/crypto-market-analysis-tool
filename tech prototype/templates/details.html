@@ -1,4 +1,4 @@
-    
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -6,65 +6,129 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CryptoFilter App - {{ crypto.symbol }} Analysis</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <style>
-        body { 
-            font-family: sans-serif; 
-            margin: 0; 
-            background-color: #e0e0e0; 
-            color: #333; 
+        body {
+            font-family: sans-serif;
+            margin: 0;
+            background-color: #e0e0e0;
+            color: #333;
         }
         .header-top {
-            background-color: #3498db; 
+            background-color: #3498db;
             color: white;
             padding: 10px 20px;
             display: flex;
             justify-content: space-between;
             align-items: center;
         }
-        .header-top h1 { 
-            margin: 0; 
-            font-size: 24px; 
-            color: white; 
+        .header-top h1 {
+            margin: 0;
+            font-size: 24px;
+            color: white;
         }
-        .menu-button { 
-            padding: 8px 15px; 
-            background-color: #2980b9; 
-            color: white; 
-            border: none; 
-            border-radius: 4px; 
-            cursor: pointer; 
-            text-decoration: none; 
+        .menu-button { /* ОТСТРАНЕТО */
+            display: none; /* Комплетно скриј го копчето */
         }
 
-        .container { 
-            max-width: 1200px; 
-            margin: 20px auto; 
-            background: #fff; 
-            padding: 20px; 
-            border-radius: 8px; 
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1); 
+        .container {
+            max-width: 1200px;
+            margin: 20px auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
         }
 
-        .analysis-content { 
-            display: flex; 
-            justify-content: space-between; 
+        .analysis-content {
+            display: flex;
+            justify-content: space-between;
             margin-top: 20px;
-            gap: 20px;
+            gap: 20px; /* Поголемо растојание меѓу колоните (назад на старото) */
         }
         .analysis-column {
             padding: 15px;
             background-color: #f8f8f8;
             border-radius: 5px;
         }
-        .chart-column {
-            flex: 1.8;
+        .chart-column { /* Прва колона: Графикон/Табела */
+            flex: 1.8; /* Потесно хоризонтално (од 2 на 1.5) */
             padding: 0;
         }
-        .indicators-column {
-            flex: 1.1;
+        .right-panel-group { /* ГРУПА ЗА 2РА И 3ТА КОЛОНА */
+            flex: 1.3; /* Пошироко хоризонтално (од 1 на 1.5) */
+            display: flex;
+            flex-direction: column; /* Елементите да одат еден под друг */
+            gap: 20px; /* Растојание меѓу блоковите (ТА/LSTM и Сентимент/On-Chain) */
         }
-        .sentiment-column {
-            flex: 1.1;
+        .indicators-and-lstm-column { /* Внатрешен блок за ТА и LSTM */
+            padding: 15px;
+            background-color: #f8f8f8;
+            border-radius: 5px;
+            flex-grow: 1; /* За да го зафаќа достапниот простор */
+        }
+        .sentiment-on-chain-column { /* Внатрешен блок за Сентимент и On-Chain */
+            padding: 15px;
+            background-color: #f8f8f8;
+            border-radius: 5px;
+            flex-grow: 1; /* За да го зафаќа достапниот простор */
+        }
+
+        .back-button, .toggle-view-button {
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+        }
+        .back-button {
+            background-color: #6c757d;
+            border-color: #6c757d;
+            color: white;
+            margin-bottom: 20px;
+        }
+        .back-button:hover {
+            background-color: #5a6268;
+            border-color: #545b62;
+        }
+        .back-button .arrow { margin-right: 8px; }
+
+        .toggle-view-button {
+            background-color: #17a2b8;
+            border-color: #17a2b8;
+            color: white;
+            margin-bottom: 20px;
+        }
+        .toggle-view-button:hover {
+            background-color: #138496;
+            border-color: #138496;
+        }
+
+        .chart-area {
+            border: 1px solid #ccc;
+            height: 400px; /* Подолга вертикална висина (од 300 на 400) */
+            background-color: #e9e9e9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #666;
+            margin-top: 0;
+            position: relative;
+            overflow: hidden; /* Скриј го overflow-от за табелата */
+        }
+        /* Стилови за х3 наслови за анализи */
+        .indicators-and-lstm-column h3, .sentiment-on-chain-column h3 {
+            margin-top: 0;
+            font-size: 18px;
+            font-weight: bold;
+        }
+        .indicators-and-lstm-column p, .sentiment-on-chain-column p { margin: 5px 0; }
+        .recommendation {
+            font-weight: bold;
+            font-size: 18px;
+            color: #dc3545;
         }
         .sentiment-headlines ul {
             padding-left: 20px;
@@ -73,74 +137,18 @@
             font-size: 13px;
             margin-bottom: 5px;
         }
-        .left-panel {
-            flex: 1.8;
-            padding-right: 20px;
+        .on-chain-metrics-table th, .on-chain-metrics-table td {
+            padding: 5px 0;
+            font-size: 14px;
         }
-        .right-panel {
-            flex: 1.1;
-            padding: 15px; 
-            background-color: #f8f8f8; 
-            border-radius: 5px; 
+        .historical-table {
+            font-size: 12px;
+            width: 100%;
+            margin-top: 10px;
         }
-
-        .navigation-buttons {
-            display: flex;
-            gap: 10px; 
-            margin-bottom: 20px;
-            align-items: center;
-        }
-        .back-button, .toggle-view-button { 
-            padding: 10px 20px; 
-            border-radius: 4px; 
-            cursor: pointer; 
-            text-decoration: none; 
-            display: inline-flex; 
-            align-items: center;
-        }
-        .back-button { 
-            background-color: #6c757d; 
-            border-color: #6c757d; 
-            color: white; 
-        }
-        .back-button:hover { 
-            background-color: #5a6268; 
-            border-color: #545b62; 
-        }
-        .back-button .arrow { margin-right: 8px; } 
-
-        .toggle-view-button {
-            background-color: #17a2b8; 
-            border-color: #17a2b8;
-            color: white;
-        }
-        .toggle-view-button:hover {
-            background-color: #138496;
-            border-color: #138496;
-        }
-
-        .chart-area { 
-            border: 1px solid #ccc; 
-            height: 300px; 
-            background-color: #e9e9e9; 
-            display: flex; 
-            justify-content: center; 
-            align-items: center; 
-            color: #666; 
-            margin-top: 0;
-            position: relative; 
-            overflow-x: auto; 
-        }
-        .indicators h3 { 
-            margin-top: 0; 
-            font-size: 18px; 
-            font-weight: bold; 
-        }
-        .indicators p { margin: 5px 0; }
-        .recommendation { 
-            font-weight: bold; 
-            font-size: 18px; 
-            color: #dc3545; 
+        .historical-table th, .historical-table td {
+            text-align: center;
+            white-space: nowrap;
         }
     </style>
 </head>
@@ -159,101 +167,177 @@
             <button id="toggleViewButton" class="btn toggle-view-button">Show Raw Data</button>
         </div>
 
+        <!-- analysis-content сега со 3 колони (прва е широка, втора и трета се групирани) -->
+        <div class="analysis-content">
+            <!-- Прва колона: Графикон/Табела -->
+            <div class="chart-column analysis-column">
+                <h3>Price Chart Area</h3>
+                <div class="card chart-area">
+                    <div class="card-body text-center" style="width: 100%; height: 100%;">
+                        <!-- Chart.js Canvas -->
+                        <canvas id="priceChart"></canvas>
 
-<div class="analysis-content">
-    <div class="chart-column analysis-column">
-        <h3>Price Chart Area</h3>
-        <div class="card chart-area">
-            <div class="card-body text-center" style="width: 100%; height: 100%;">
-                <div id="chartSvgView" style="display: block; width: 100%; height: 100%; position: absolute; top: 0; left: 0;">
-                    <svg width="100%" height="100%" viewBox="0 0 400 300" preserveAspectRatio="none">
-                        <line x1="20" y1="280" x2="380" y2="280" stroke="#999" stroke-width="2"/>
-                        <text x="200" y="295" text-anchor="middle" fill="#666" font-size="12">Date</text>
-                        <line x1="20" y1="20" x2="20" y2="280" stroke="#999" stroke-width="2"/>
-                        <text x="10" y="150" text-anchor="middle" transform="rotate(-90 10 150)" fill="#666" font-size="12">Price</text>
-                        <polyline fill="none" stroke="#dc3545" stroke-width="2" points="
-                            20,250
-                            70,200
-                            100,220
-                            150,180
-                            200,100
-                            250,150
-                            300,120
-                            350,80
-                        "/>
-                    </svg>
-                </div>
-                <div id="historicalTableView" style="display: none; width: 100%; height: 100%; padding: 15px;">
-                    <p style="margin-bottom: 10px; font-weight: bold;">Последни 10 записи:</p>
-                    {% if crypto.full_history %}
-                        <table class="table table-sm table-bordered historical-table">
-                            <thead>
-                                <tr>
-                                    {% for key in crypto.full_history[0].keys() %}
-                                        <th>{{ key }}</th>
-                                    {% endfor %}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for row in crypto.full_history %}
-                                    <tr>
-                                        {% for value in row.values() %}
-                                            <td>{{ value }}</td>
+                        <!-- Историска Табела (иницијално скриена) -->
+                        <div id="historicalTableView" style="display: none; width: 100%; height: 100%; padding: 15px; position: absolute; top: 0; left: 0; background-color: white; overflow-x: auto;">
+                            <p style="margin-bottom: 10px; font-weight: bold;">Последни 10 записи:</p>
+                            {% if crypto.full_history %}
+                                <table class="table table-sm table-bordered historical-table">
+                                    <thead>
+                                        <tr>
+                                            {% for key in crypto.full_history[0].keys() %}
+                                                <th>{{ key }}</th>
+                                            {% endfor %}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for row in crypto.full_history %}
+                                            <tr>
+                                                {% for value in row.values() %}
+                                                    <td>{{ value }}</td>
+                                                {% endfor %}
+                                            </tr>
                                         {% endfor %}
-                                    </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    {% else %}
-                        <p>Нема достапни историски податоци за прикажување.</p>
-                    {% endif %}
+                                    </tbody>
+                                </table>
+                            {% else %}
+                                <p>Нема достапни историски податоци за прикажување.</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Десна група на колони (сега една флекс колона што држи два блока) -->
+            <div class="right-panel-group">
+                <!-- Блок за Технички Индикатори и LSTM -->
+                <div class="indicators-and-lstm-column analysis-column">
+                    <h3>Technical Indicators</h3>
+                    <p>Simple Moving Average: <span class="badge bg-secondary">N/A (Само приказ)</span></p>
+                    <p>Current Price: <span class="badge bg-info text-dark">{{ crypto.price }}</span></p>
+                    <p>Daily Change: <span class="badge bg-secondary">N/A (Само приказ)</span></p>
+                    <p>Oscillators: <span class="badge bg-secondary">N/A (Само приказ)</span></p>
+                    <p>LSTM Prediction (Tomorrow): <span class="badge bg-primary">{{ crypto.lstm_prediction }}</span></p>
+                    <!-- Техничка анализа (Placeholders) -->
+                    <h4 class="mt-4">Technical Analysis (Placeholders)</h4>
+                    <p>RSI: <span class="badge bg-secondary">N/A</span></p>
+                    <p>MACD: <span class="badge bg-secondary">N/A</span></p>
+                    <p>Signal (1D): <span class="badge bg-secondary">N/A</span></p>
+                </div>
+
+                <!-- Блок за Sentiment Analysis и On-Chain Metrics (во иста колона) -->
+                <div class="sentiment-on-chain-column analysis-column">
+                    <h3>Sentiment Analysis</h3>
+                    <p>Overall Sentiment: <span class="badge {{ crypto.sentiment_results.color }}">{{ crypto.sentiment_results.label }}</span></p>
+                    <p>Score: <span class="badge bg-secondary">{{ crypto.sentiment_results.score }}</span></p>
+                    <p>Subjectivity: <span class="badge bg-secondary">{{ crypto.sentiment_results.subjectivity }}</span></p>
+                    <h5 class="mt-3">News Headlines:</h5>
+                    <ul class="list-unstyled sentiment-headlines">
+                        {% for headline in crypto.sentiment_results.headlines %}
+                        <li>{{ headline }}</li>
+                        {% endfor %}
+                    </ul>
+
+                    <h4 class="mt-4" style="font-weight: bold;">On-Chain Metrics</h4>
+                    <table class="table table-sm table-borderless on-chain-metrics-table">
+                        <tbody>
+                            {% for metric_name, value in crypto.on_chain_results.items() %}
+                            <tr>
+                                <th style="width: 60%; text-align: left;">{{ metric_name }}</th>
+                                <td style="width: 40%; text-align: right;"><span class="badge bg-primary">{{ value }}</span></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
     </div>
-    <div class="indicators-column analysis-column">
-        <h3>Technical Indicators</h3>
-        <p>Simple Moving Average: <span class="badge bg-secondary">N/A (Само приказ)</span></p>
-        <p>Current Price: <span class="badge bg-info text-dark">{{ crypto.price }}</span></p>
-        <p>Daily Change: <span class="badge bg-secondary">N/A (Само приказ)</span></p>
-        <p>Oscillators: <span class="badge bg-secondary">N/A (Само приказ)</span></p>
-        <p>LSTM Prediction (Tomorrow): <span class="badge bg-primary">{{ crypto.lstm_prediction }}</span></p>
-    </div>
-    <div class="sentiment-column analysis-column">
-        <h3>Sentiment Analysis</h3>
-        <p>Overall Sentiment: <span class="badge {{ crypto.sentiment_results.color }}">{{ crypto.sentiment_results.label }}</span></p>
-        <p>Score: <span class="badge bg-secondary">{{ crypto.sentiment_results.score }}</span></p>
-        <p>Subjectivity: <span class="badge bg-secondary">{{ crypto.sentiment_results.subjectivity }}</span></p>
-        <h5 class="mt-3">News Headlines:</h5>
-        <ul class="list-unstyled sentiment-headlines">
-            {% for headline in crypto.sentiment_results.headlines %}
-            <li>{{ headline }}</li>
-            {% endfor %}
-        </ul>
-    </div>
-</div>
-
-
-    </div>
+    <!-- Bootstrap Bundle with Popper -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const toggleButton = document.getElementById('toggleViewButton');
-            const chartView = document.getElementById('chartSvgView');
-            const tableView = document.getElementById('historicalTableView');
+            const chartCanvas = document.getElementById('priceChart');
+            const historicalTableView = document.getElementById('historicalTableView');
+            let priceChartInstance; // Зачувај ја инстанцата на Chart.js
 
-            chartView.style.display = 'block';
-            tableView.style.display = 'none';
+            // КОРЕКЦИЈА: Извлечи ги податоците од Flask во JavaScript променливи
+            // Осигурај се дека Jinja2 ги рендерира како валиден JSON
+            const chartLabels = JSON.parse('{{ crypto.chart_labels | tojson | safe }}');
+            const chartDataPoints = JSON.parse('{{ crypto.chart_data_points | tojson | safe }}');
+
+            // Иницијализирај ја страницата со графикон, табелата е скриена
+            chartCanvas.style.display = 'block';
+            historicalTableView.style.display = 'none';
             toggleButton.textContent = 'Show Raw Data';
 
+            // Генерирај графикон со Chart.js
+            // Провери дали податоците постојат и се валидни
+            if (chartCanvas && typeof Chart !== 'undefined' &&
+                Array.isArray(chartLabels) && chartLabels.length > 0 &&
+                Array.isArray(chartDataPoints) && chartDataPoints.length > 0) {
+
+                const ctx = chartCanvas.getContext('2d');
+                priceChartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: chartLabels, // Податоци од Flask
+                        datasets: [{
+                            label: 'Price',
+                            data: chartDataPoints, // Податоци од Flask
+                            borderColor: '#dc3545', // Црвена боја на линијата
+                            backgroundColor: 'rgba(220, 53, 69, 0.2)', // Малку проѕирна позадина
+                            tension: 0.1, // Малку заоблени линии
+                            fill: false
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: {
+                                title: {
+                                    display: true,
+                                    text: 'Date'
+                                }
+                            },
+                            y: {
+                                title: {
+                                    display: true,
+                                    text: 'Price'
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            }
+                        }
+                    }
+                });
+            } else {
+                // Ако нема податоци, прикажи порака наместо празен canvas
+                const chartContainer = chartCanvas.parentElement;
+                chartCanvas.style.display = 'none'; // Скриј го canvas-от
+                chartContainer.innerHTML = '<p style="text-align: center; color: #666; margin-top: 50px;">Нема доволно податоци за графиконот (потребни >= 10 дена).</p>';
+            }
+
+
             toggleButton.addEventListener('click', function() {
-                if (chartView.style.display === 'none') {
-                    chartView.style.display = 'block';
-                    tableView.style.display = 'none';
-                    toggleButton.textContent = 'Show Raw Data';
-                } else {
-                    chartView.style.display = 'none';
-                    tableView.style.display = 'block';
+                if (historicalTableView.style.display === 'block') { // Ако табелата е видлива
+                    if (priceChartInstance) { // Ако графиконот е успешно иницијализиран
+                        chartCanvas.style.display = 'block'; // Прикажи го canvas-от
+                        historicalTableView.style.display = 'none';
+                        toggleButton.textContent = 'Show Raw Data';
+                    } else { // Ако графиконот не е иницијализиран (пораката е видлива)
+                        // Остани на пораката за грешка, но префрли на соодветен текст на копчето
+                        chartCanvas.style.display = 'none'; // canvas-от е скриен, прикажана е порака
+                        historicalTableView.style.display = 'none'; // табелата е скриена
+                        toggleButton.textContent = 'Show Raw Data';
+                    }
+                } else { // Ако графиконот е видлив
+                    chartCanvas.style.display = 'none';
+                    historicalTableView.style.display = 'block';
                     toggleButton.textContent = 'Show Chart';
                 }
             });
@@ -262,4 +346,3 @@
 </body>
 </html>
 
-  

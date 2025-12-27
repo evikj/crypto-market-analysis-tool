@@ -5,10 +5,13 @@ from datetime import datetime, timedelta
 import sqlite3
 from database import DB_FILE
 
-
+# Импорти за аналитички модули
 from lstm_module.prediction_service import predict_next_price_lstm
 from analytics_module.sentiment_analyzer import analyze_sentiment
 from on_chain.on_chain_metrics import get_on_chain_metrics
+
+# from technical_analysis_module.technical_indicators import calculate_technical_indicators_for_symbol # ИСКОМЕНТИРАН ИМПОРТ ЗА ТЕХНИЧКА АНАЛИЗА
+
 
 app = Flask(__name__)
 
@@ -85,23 +88,39 @@ def load_crypto_full_history_for_display(symbol):
         conn = get_db_connection()
         cursor = conn.cursor()
 
+        # --- КОРЕКЦИЈА: Земи ги последните 10 записи за графикон и табела ---
         cursor.execute(
             "SELECT date, open, high, low, close, volume FROM historical_data WHERE symbol = ? ORDER BY date DESC LIMIT 10",
+            # LIMIT 10, DESC за најновите
             (symbol,)
         )
-        full_history_rows = cursor.fetchall()
+        full_history_rows_for_display = cursor.fetchall()  # Ова сега се најновите 10 записи
 
-        if full_history_rows:
-            history_for_display = [dict(row) for row in full_history_rows]
-            history_for_display.reverse()
+        # Иницијализација на променливи
+        history_for_table = []
+        chart_labels = []
+        chart_data_points = []
+        latest_data = {'close': None, 'date': 'N/A'}  # Default вредности
 
-            cursor.execute(
-                "SELECT date, close FROM historical_data WHERE symbol = ? ORDER BY date DESC LIMIT 1",
-                (symbol,)
-            )
-            latest_data = cursor.fetchone()
+        if full_history_rows_for_display:  # Проверка дали има податоци
+            # За табела: Ги имаме најновите 10. Сакаме најновите да се на врвот.
+            # Тие веќе се ORDER BY DESC, па нема потреба од reverse().
+            history_for_table = [dict(row) for row in full_history_rows_for_display]
 
-            future_prediction = "N/A"
+            # За графикон: Сакаме најстарите од овие 10 да се први, па најновите последни.
+            # Затоа ќе направиме reverse() за chart_labels и chart_data_points
+            chart_labels = [row['date'] for row in full_history_rows_for_display]
+            chart_data_points = [float(row['close']) for row in full_history_rows_for_display]
+            chart_labels.reverse()  # Најстарите прво за графикон
+            chart_data_points.reverse()  # Најстарите прво за графикон
+
+            latest_data = full_history_rows_for_display[0]  # Земи ги најновите податоци (првиот елемент по DESC)
+
+        # --- КРАЈ НА КОРЕКЦИЈА ---
+
+        # --- LSTM Предвидување Логика ---
+        future_prediction = "N/A"
+        if symbol == 'BTCUSDT':
             cursor.execute(
                 "SELECT predicted_price FROM lstm_predictions WHERE symbol = ? ORDER BY date DESC LIMIT 1",
                 (symbol,)
@@ -125,41 +144,46 @@ def load_crypto_full_history_for_display(symbol):
                 if len(last_n_days_close_prices) == LSTM_LOOKBACK:
                     try:
                         predicted_val = predict_next_price_lstm(last_n_days_close_prices)
-                        future_prediction = f"${predicted_val:.2f} "
+                        future_prediction = f"${predicted_val:.2f} (Ad-hoc)"
                     except Exception as e:
                         print(f"Ad-hoc LSTM prediction failed for {symbol}: {e}")
                         future_prediction = "Ad-hoc Failed"
                 else:
                     future_prediction = "Not enough history for LSTM (need 30 days)"
+        else:
+            future_prediction = "N/A (Model trained only for BTCUSDT)"
+        # --- Крај на LSTM Предвидување Логика ---
 
-            sentiment_analysis_results = {
-                'score': "N/A",
-                'label': "N/A",
-                'color': "text-secondary",
-                'headlines': []
-            }
-
-            cursor.execute(
-                "SELECT sentiment_score, sentiment_label, raw_text FROM sentiment_results WHERE symbol = ? ORDER BY date DESC LIMIT 1",
-                (symbol,)
-            )
-            saved_sentiment = cursor.fetchone()
-            if saved_sentiment:
-                sentiment_analysis_results['score'] = round(saved_sentiment['sentiment_score'], 3)
-                sentiment_analysis_results['label'] = saved_sentiment['sentiment_label']
-                sentiment_analysis_results['headlines'] = [saved_sentiment['raw_text']]
-                if saved_sentiment['sentiment_label'] == 'POSITIVE':
-                    sentiment_analysis_results['color'] = "text-success"
-                elif saved_sentiment['sentiment_label'] == 'NEGATIVE':
-                    sentiment_analysis_results['color'] = "text-danger"
-                else:
-                    sentiment_analysis_results['color'] = "text-warning"
+        # --- Sentiment Анализа Логика ---
+        sentiment_analysis_results = {
+            'score': "N/A",
+            'label': "N/A",
+            'color': "text-secondary",
+            'headlines': []
+        }
+        cursor.execute(
+            "SELECT sentiment_score, sentiment_label, raw_text FROM sentiment_results WHERE symbol = ? ORDER BY date DESC LIMIT 1",
+            (symbol,)
+        )
+        saved_sentiment = cursor.fetchone()
+        if saved_sentiment:
+            sentiment_analysis_results['score'] = round(float(saved_sentiment['sentiment_score']), 3) if \
+            saved_sentiment['sentiment_score'] is not None else 'N/A'
+            sentiment_analysis_results['label'] = saved_sentiment['sentiment_label'] if saved_sentiment[
+                                                                                            'sentiment_label'] is not None else 'N/A'
+            sentiment_analysis_results['headlines'] = [saved_sentiment['raw_text']] if saved_sentiment[
+                                                                                           'raw_text'] is not None else []
+            if sentiment_analysis_results['label'] == 'POSITIVE':
+                sentiment_analysis_results['color'] = "text-success"
+            elif sentiment_analysis_results['label'] == 'NEGATIVE':
+                sentiment_analysis_results['color'] = "text-danger"
             else:
-
-                try:
-                    sa_results = analyze_sentiment(symbol)
+                sentiment_analysis_results['color'] = "text-warning"
+        else:
+            try:
+                sa_results = analyze_sentiment(symbol)
+                if sa_results:
                     sentiment_analysis_results = sa_results
-                    # Зачувај ги резултатите во DB
                     save_sentiment_results_to_db(
                         symbol=symbol,
                         date=datetime.now().strftime('%Y-%m-%d'),
@@ -168,32 +192,98 @@ def load_crypto_full_history_for_display(symbol):
                         label=sa_results['label'],
                         raw_text=' '.join(sa_results['headlines'])
                     )
-                except Exception as e:
-                    print(f"Sentiment analysis failed for {symbol}: {e}")
-
-            on_chain_data = None
-            try:
-                # Ова ќе врати вистински податоци за BTC, а симулирани за другите
-                on_chain_data = get_on_chain_metrics(symbol)
             except Exception as e:
-                print(f"On-Chain fetch failed for {symbol}: {e}")
-                on_chain_data = {
-                    'active_addresses': "N/A",
-                    'transaction_count': "N/A",
-                    'hash_rate': "N/A",
-                    'whale_count': "N/A",
-                    'nvt_ratio': "N/A"
-                }
+                print(f"Sentiment analysis failed for {symbol}: {e}")
+        # --- Крај на Sentiment Анализа Логика ---
 
+        # --- On-Chain Анализа Логика ---
+        on_chain_analysis_results = {
+            'Active Addresses': "N/A", 'Transaction Count': "N/A", 'Hash Rate': "N/A",
+            'Whale Count': "N/A", 'NVT Ratio': "N/A", 'TVL (USD)': "N/A"
+        }
+        conn_local = None
+        try:
+            conn_local = get_db_connection()
+            cursor_local = conn_local.cursor()
 
-            details = {
-                'symbol': symbol,
-                'price': f"${latest_data['close']:.2f}",
-                'last_updated': latest_data['date'],
-                'full_history': history_for_display,
-                'lstm_prediction': future_prediction,
-                'sentiment_results': sentiment_analysis_results
+            cursor_local.execute(
+                """SELECT active_addresses, transaction_count, hash_rate_thps, whale_count, nvt_ratio, tvl 
+                   FROM on_chain_metrics WHERE symbol = ? AND date = ?""",
+                (symbol, datetime.now().strftime('%Y-%m-%d'))
+            )
+            saved_metrics_row = cursor_local.fetchone()
+
+            if saved_metrics_row:
+                raw_metrics = dict(saved_metrics_row)
+            else:
+                print(f"On-Chain metrics not found for {symbol} in DB for today. Attempting to calculate and save...")
+                raw_metrics = get_on_chain_metrics(symbol)
+
+            if raw_metrics:
+                on_chain_analysis_results[
+                    'Active Addresses'] = f"{int(raw_metrics.get('active_addresses', 0)):,}" if raw_metrics.get(
+                    'active_addresses') is not None else "N/A"
+                on_chain_analysis_results[
+                    'Transaction Count'] = f"{int(raw_metrics.get('transaction_count', 0)):,}" if raw_metrics.get(
+                    'transaction_count') is not None else "N/A"
+
+                hash_rate_val = raw_metrics.get('hash_rate_thps')
+                if hash_rate_val is not None:
+                    if hash_rate_val >= 1000000:
+                        on_chain_analysis_results['Hash Rate'] = f"{float(hash_rate_val) / 1000000:.2f} EH/s"
+                    else:
+                        on_chain_analysis_results['Hash Rate'] = f"{float(hash_rate_val):.2f} TH/s"
+                elif symbol == 'ETHUSDT':
+                    on_chain_analysis_results['Hash Rate'] = "N/A (PoS)"
+                else:
+                    on_chain_analysis_results['Hash Rate'] = "N/A"
+
+                on_chain_analysis_results[
+                    'Whale Count'] = f"{int(raw_metrics.get('whale_count', 0)):,}" if raw_metrics.get(
+                    'whale_count') is not None else "N/A"
+                on_chain_analysis_results[
+                    'NVT Ratio'] = f"{float(raw_metrics.get('nvt_ratio', 0)):.2f}" if raw_metrics.get(
+                    'nvt_ratio') is not None else "N/A"
+                on_chain_analysis_results['TVL (USD)'] = f"${float(raw_metrics.get('tvl', 0)):,.2f}" if raw_metrics.get(
+                    'tvl') is not None else "N/A"
+
+        except sqlite3.Error as e:
+            print(f"Database error reading/calculating On-Chain metrics for {symbol}: {e}")
+            on_chain_analysis_results = {
+                'Active Addresses': "N/A", 'Transaction Count': "N/A", 'Hash Rate': "N/A",
+                'Whale Count': "N/A", 'NVT Ratio': "N/A", 'TVL (USD)': "N/A"
             }
+        except Exception as e:
+            print(f"General error during On-Chain Metrics for {symbol}: {e}")
+            on_chain_analysis_results = {
+                'Active Addresses': "N/A", 'Transaction Count': "N/A", 'Hash Rate': "N/A",
+                'Whale Count': "N/A", 'NVT Ratio': "N/A", 'TVL (USD)': "N/A"
+            }
+        finally:
+            if conn_local:
+                conn_local.close()
+        # --- Крај на On-Chain Анализа Логика ---
+
+        # --- Technical Analysis Logic (PLACEHOLDERS) ---
+        technical_analysis_results = {
+            '1D': {'Overall_Signal': 'N/A', 'Indicators': {'RSI': 'N/A', 'MACD': 'N/A'}},
+            '1W': {'Overall_Signal': 'N/A', 'Indicators': {'RSI': 'N/A', 'MACD': 'N/A'}},
+            '1M': {'Overall_Signal': 'N/A', 'Indicators': {'RSI': 'N/A', 'MACD': 'N/A'}}
+        }
+        # --- End Technical Analysis Logic ---
+
+        details = {
+            'symbol': symbol,
+            'price': f"${latest_data['close']:.2f}",
+            'last_updated': latest_data['date'],
+            'full_history': history_for_table,
+            'chart_data_points': chart_data_points,
+            'chart_labels': chart_labels,
+            'lstm_prediction': future_prediction,
+            'sentiment_results': sentiment_analysis_results,
+            'on_chain_results': on_chain_analysis_results,
+            'technical_results': technical_analysis_results
+        }
     except sqlite3.Error as e:
         print(f"Database error loading crypto details for {symbol}: {e}")
     finally:
@@ -206,7 +296,7 @@ def load_crypto_full_history_for_display(symbol):
 def dashboard():
     all_cryptos = load_dashboard_data_simple(limit=20)
 
-    last_updated_display = datetime.now().strftime('%d.%m.%Y')
+    last_updated_display = datetime.now().strftime('%Y-%m-%d')
     if all_cryptos and 'last_updated' in all_cryptos[0]:
         last_updated_display = all_cryptos[0]['last_updated']
 

@@ -41,15 +41,19 @@ def init_db():
         ''')
 
         cursor.execute('''
-            CREATE TABLE IF NOT EXISTS on_chain_metrics (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                symbol TEXT NOT NULL,
-                date TEXT NOT NULL,
-                metric_name TEXT NOT NULL,
-                value REAL,
-                UNIQUE(symbol, date, metric_name)
-            )
-        ''')
+                    CREATE TABLE IF NOT EXISTS on_chain_metrics (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        symbol TEXT NOT NULL,
+                        date TEXT NOT NULL,
+                        active_addresses REAL,     
+                        transaction_count REAL,     
+                        hash_rate_thps REAL,        
+                        whale_count REAL,          
+                        nvt_ratio REAL,             
+                        tvl REAL,                
+                        UNIQUE(symbol, date)
+                    )
+                ''')
 
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS lstm_predictions (
