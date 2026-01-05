@@ -26,8 +26,8 @@
             font-size: 24px;
             color: white;
         }
-        .menu-button { /* ОТСТРАНЕТО */
-            display: none; /* Комплетно скриј го копчето */
+        .menu-button {
+            display: none;
         }
 
         .container {
@@ -65,7 +65,7 @@
             font-weight: bold;
             text-align: center;
         }
-        td:nth-child(1), td:nth-child(2), td:nth-child(3), td:nth-child(4) {
+        td:nth-child(1), td:nth-child(2), td:nth-child(3), td:nth-child(4), td:nth-child(5) {
             text-align: center;
         }
         .details-button {
@@ -81,7 +81,7 @@
 <body>
     <div class="header-top">
         <h1>CryptoFilter App</h1>
-        <a href="#" class="menu-button">Menu</a> <!-- Копчето е скриено со CSS -->
+        <a href="#" class="menu-button">Menu</a>
     </div>
 
     <div class="container">
@@ -94,22 +94,25 @@
                     <tr>
                         <th>Symbol</th>
                         <th>Price</th>
-                        <th>Trend (Filter 1)</th>
-                        <th>Signal (Filter 2)</th>
+                        <th>Daily Change</th>
+                        <th>Daily Change %</th>
                         <th>Action</th>
                     </tr>
                 </thead>
-                <tbody>
-                    {% for crypto in cryptos %}
-                    <tr>
-                        <td>{{ crypto.symbol }}</td>
-                        <td>{{ crypto.price }}</td>
-                        <td>{{ crypto.trend }}</td>
-                        <td>{{ crypto.signal }}</td>
-                        <td><a href="{{ url_for('crypto_details', symbol=crypto.symbol) }}" class="btn btn-sm btn-primary details-button">Details</a></td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
+
+<tbody>
+            {% for crypto in cryptos %}
+            <tr>
+                <td>{{ crypto.symbol }}</td>
+                <td>{{ crypto.price }}</td>
+                <td>{{ crypto.daily_change }}</td>
+                <td>{{ crypto.daily_change_percent }}</td>
+                <td><a href="{{ url_for('crypto_details', symbol=crypto.symbol) }}" class="btn btn-sm btn-primary details-button">Details</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+
+
             </table>
         </div>
     </div>

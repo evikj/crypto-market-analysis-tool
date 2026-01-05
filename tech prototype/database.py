@@ -69,17 +69,17 @@ def init_db():
         ''')
 
         cursor.execute('''
-            CREATE TABLE IF NOT EXISTS technical_indicators (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                symbol TEXT NOT NULL,
-                date TEXT NOT NULL,
-                timeframe TEXT NOT NULL,
-                indicator_name TEXT NOT NULL,
-                value REAL,
-                signal TEXT,
-                UNIQUE(symbol, date, timeframe, indicator_name)
-            )
-        ''')
+                    CREATE TABLE IF NOT EXISTS technical_indicators (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        symbol TEXT NOT NULL,
+                        date TEXT NOT NULL,
+                        timeframe TEXT NOT NULL,  -- '1d', '1w', '1m'
+                        indicator_name TEXT NOT NULL, -- RSI, MACD, SMA_7, итн.
+                        value REAL,
+                        signal TEXT,              -- BUY/SELL/HOLD за тој индикатор
+                        UNIQUE(symbol, date, timeframe, indicator_name)
+                    )
+                ''')
 
         conn.commit()
         print("Database tables created/checked successfully.")

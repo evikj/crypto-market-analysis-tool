@@ -15,14 +15,12 @@ def get_db_connection():
     return conn
 
 
-# НОВА ФУНКЦИЈА: Запишување на On-Chain метрики во широк формат во DB
 def _insert_onchain_data(symbol, date, data_dict):
     conn = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
 
-        # SQL INSERT OR REPLACE за широка табела
         cursor.execute('''
             INSERT OR REPLACE INTO on_chain_metrics (
                 symbol, date, active_addresses, transaction_count, hash_rate_thps, whale_count, nvt_ratio, tvl
@@ -74,10 +72,9 @@ def get_real_bitcoin_data():
 def get_on_chain_metrics(symbol):
     sym = symbol.upper()
     current_date_str = datetime.now().strftime('%Y-%m-%d')
-    on_chain_data_raw = {}  # За чување на сурови нумерички вредности
-    on_chain_data_display = {}  # За форматирани вредности за UI
+    on_chain_data_raw = {}
+    on_chain_data_display = {}
 
-    # --- Читање од база (широк формат) ---
     conn = None
     try:
         conn = get_db_connection()
@@ -89,9 +86,9 @@ def get_on_chain_metrics(symbol):
         )
         saved_metrics_row = cursor.fetchone()
 
-        if saved_metrics_row:  # Ако има записи во DB
+        if saved_metrics_row:
             on_chain_data_raw = dict(saved_metrics_row)
-        else:  # Ако нема во база, тогаш fetch/simulate и зачувај
+        else:
             if sym == 'BTCUSDT':
                 real_data = get_real_bitcoin_data()
                 if real_data:
@@ -103,7 +100,7 @@ def get_on_chain_metrics(symbol):
                         'nvt_ratio': round(random.uniform(10.5, 65.0), 2),
                         'tvl': random.uniform(500_000_000, 1_000_000_000)
                     }
-                else:  # Fallback на симулирани ако API не работи
+                else:
                     print(f"Real BTC On-Chain data fetch failed, using simulated data for {symbol}.")
                     on_chain_data_raw = {
                         'active_addresses': random.randint(800000, 1000000),
@@ -117,12 +114,12 @@ def get_on_chain_metrics(symbol):
                 on_chain_data_raw = {
                     'active_addresses': random.randint(400000, 600000),
                     'transaction_count': random.randint(900000, 1200000),
-                    'hash_rate_thps': 0,  # ETH е PoS, hash_rate не е релевантен
+                    'hash_rate_thps': 0,
                     'whale_count': random.randint(20, 80),
                     'nvt_ratio': round(random.uniform(5.0, 30.0), 2),
                     'tvl': random.uniform(200_000_000, 800_000_000)
                 }
-            else:  # За сите други симболи, користи целосна симулација
+            else:
                 on_chain_data_raw = {
                     'active_addresses': random.randint(10000, 100000),
                     'transaction_count': random.randint(5000, 50000),
@@ -132,9 +129,9 @@ def get_on_chain_metrics(symbol):
                     'tvl': random.uniform(10_000_000, 100_000_000)
                 }
 
-            # --- Зачувување во база (широк формат) ---
+
             _insert_onchain_data(symbol, current_date_str, on_chain_data_raw)
-            # --- Крај на зачувување ---
+
 
     except sqlite3.Error as e:
         print(f"Database error reading/fetching on-chain data for {symbol}: {e}")
@@ -142,8 +139,6 @@ def get_on_chain_metrics(symbol):
         if conn:
             conn.close()
 
-    # --- Форматирање на податоците за приказ ---
-    # Convert raw numerical values to formatted strings for display
     on_chain_data_display[
         'Active Addresses'] = f"{int(on_chain_data_raw.get('active_addresses', 0)):,}" if on_chain_data_raw.get(
         'active_addresses') is not None else "N/A"
@@ -157,7 +152,7 @@ def get_on_chain_metrics(symbol):
             on_chain_data_display['Hash Rate'] = f"{hash_rate_val / 1000000:.2f} EH/s"
         else:
             on_chain_data_display['Hash Rate'] = f"{hash_rate_val:.2f} TH/s"
-    elif sym == 'ETHUSDT':  # ETH is PoS
+    elif sym == 'ETHUSDT':
         on_chain_data_display['Hash Rate'] = "N/A (PoS)"
     else:
         on_chain_data_display['Hash Rate'] = "N/A"

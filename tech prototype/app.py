@@ -4,13 +4,11 @@ import os
 from datetime import datetime, timedelta
 import sqlite3
 from database import DB_FILE
-
-# Импорти за аналитички модули
 from lstm_module.prediction_service import predict_next_price_lstm
 from analytics_module.sentiment_analyzer import analyze_sentiment
 from on_chain.on_chain_metrics import get_on_chain_metrics
-
-# from technical_analysis_module.technical_indicators import calculate_technical_indicators_for_symbol # ИСКОМЕНТИРАН ИМПОРТ ЗА ТЕХНИЧКА АНАЛИЗА
+from technical_analysis.technical_indicators_calculator import calculate_and_store_technical_indicators_for_symbol
+from technical_analysis.signals_generator import generate_signal
 
 
 app = Flask(__name__)
@@ -61,18 +59,39 @@ def load_dashboard_data_simple(limit=None):
 
         for symbol in symbols_to_fetch:
             cursor.execute(
-                "SELECT date, close FROM historical_data WHERE symbol = ? ORDER BY date DESC LIMIT 1",
+                "SELECT date, close FROM historical_data WHERE symbol = ? ORDER BY date DESC LIMIT 2",
                 (symbol,)
             )
-            latest_data = cursor.fetchone()
-            if latest_data:
+            two_latest_rows = cursor.fetchall()
+
+            price_display = "N/A"
+            last_updated_display = "N/A"
+            daily_change_value = "N/A"
+            daily_change_percent = "N/A"
+
+            if two_latest_rows:
+                latest_data_row = two_latest_rows[0]
+                price_display = f"${float(latest_data_row['close']):.2f}"
+                last_updated_display = latest_data_row['date']
+
+                if len(two_latest_rows) == 2:
+                    previous_close = float(two_latest_rows[1]['close'])
+                    current_close = float(two_latest_rows[0]['close'])
+                    if previous_close != 0:
+                        daily_change_value_raw = current_close - previous_close
+                        daily_change_percent_raw = (daily_change_value_raw / previous_close) * 100
+                        daily_change_value = f"{daily_change_value_raw:+.2f}"
+                        daily_change_percent = f"{daily_change_percent_raw:+.2f}%"
+
+            if(price_display != "N/A"):
                 crypto_summaries.append({
                     'symbol': symbol,
-                    'price': f"${latest_data['close']:.2f}",
-                    'trend': "N/A",
-                    'signal': "N/A",
-                    'last_updated': latest_data['date']
+                    'price': price_display,
+                    'daily_change': daily_change_value,
+                    'daily_change_percent': daily_change_percent,
+                    'last_updated': last_updated_display
                 })
+
     except sqlite3.Error as e:
         print(f"Database error loading dashboard data: {e}")
     finally:
@@ -88,37 +107,28 @@ def load_crypto_full_history_for_display(symbol):
         conn = get_db_connection()
         cursor = conn.cursor()
 
-        # --- КОРЕКЦИЈА: Земи ги последните 10 записи за графикон и табела ---
+
         cursor.execute(
             "SELECT date, open, high, low, close, volume FROM historical_data WHERE symbol = ? ORDER BY date DESC LIMIT 10",
-            # LIMIT 10, DESC за најновите
+
             (symbol,)
         )
-        full_history_rows_for_display = cursor.fetchall()  # Ова сега се најновите 10 записи
+        full_history_rows_for_display = cursor.fetchall()
 
-        # Иницијализација на променливи
         history_for_table = []
         chart_labels = []
         chart_data_points = []
-        latest_data = {'close': None, 'date': 'N/A'}  # Default вредности
+        latest_data = {'close': None, 'date': 'N/A'}
 
-        if full_history_rows_for_display:  # Проверка дали има податоци
-            # За табела: Ги имаме најновите 10. Сакаме најновите да се на врвот.
-            # Тие веќе се ORDER BY DESC, па нема потреба од reverse().
+        if full_history_rows_for_display:
             history_for_table = [dict(row) for row in full_history_rows_for_display]
 
-            # За графикон: Сакаме најстарите од овие 10 да се први, па најновите последни.
-            # Затоа ќе направиме reverse() за chart_labels и chart_data_points
             chart_labels = [row['date'] for row in full_history_rows_for_display]
             chart_data_points = [float(row['close']) for row in full_history_rows_for_display]
-            chart_labels.reverse()  # Најстарите прво за графикон
-            chart_data_points.reverse()  # Најстарите прво за графикон
+            chart_labels.reverse()
+            chart_data_points.reverse()
 
-            latest_data = full_history_rows_for_display[0]  # Земи ги најновите податоци (првиот елемент по DESC)
-
-        # --- КРАЈ НА КОРЕКЦИЈА ---
-
-        # --- LSTM Предвидување Логика ---
+            latest_data = full_history_rows_for_display[0]
         future_prediction = "N/A"
         if symbol == 'BTCUSDT':
             cursor.execute(
@@ -152,9 +162,7 @@ def load_crypto_full_history_for_display(symbol):
                     future_prediction = "Not enough history for LSTM (need 30 days)"
         else:
             future_prediction = "N/A (Model trained only for BTCUSDT)"
-        # --- Крај на LSTM Предвидување Логика ---
 
-        # --- Sentiment Анализа Логика ---
         sentiment_analysis_results = {
             'score': "N/A",
             'label': "N/A",
@@ -194,9 +202,7 @@ def load_crypto_full_history_for_display(symbol):
                     )
             except Exception as e:
                 print(f"Sentiment analysis failed for {symbol}: {e}")
-        # --- Крај на Sentiment Анализа Логика ---
 
-        # --- On-Chain Анализа Логика ---
         on_chain_analysis_results = {
             'Active Addresses': "N/A", 'Transaction Count': "N/A", 'Hash Rate': "N/A",
             'Whale Count': "N/A", 'NVT Ratio': "N/A", 'TVL (USD)': "N/A"
@@ -262,15 +268,65 @@ def load_crypto_full_history_for_display(symbol):
         finally:
             if conn_local:
                 conn_local.close()
-        # --- Крај на On-Chain Анализа Логика ---
 
-        # --- Technical Analysis Logic (PLACEHOLDERS) ---
-        technical_analysis_results = {
-            '1D': {'Overall_Signal': 'N/A', 'Indicators': {'RSI': 'N/A', 'MACD': 'N/A'}},
-            '1W': {'Overall_Signal': 'N/A', 'Indicators': {'RSI': 'N/A', 'MACD': 'N/A'}},
-            '1M': {'Overall_Signal': 'N/A', 'Indicators': {'RSI': 'N/A', 'MACD': 'N/A'}}
-        }
-        # --- End Technical Analysis Logic ---
+        technical_analysis_results = {}
+        conn_ta = None
+        try:
+            conn_ta = get_db_connection()
+            cursor_ta = conn_ta.cursor()
+            cursor_ta.execute(
+                "SELECT date, timeframe, indicator_name, value, signal FROM technical_indicators WHERE symbol = ? ORDER BY date DESC, timeframe",
+                (symbol,)
+            )
+            ta_rows = cursor_ta.fetchall()
+
+            if ta_rows:
+                ta_by_timeframe = {}
+                for row in ta_rows:
+                    tf = row['timeframe']
+                    if tf not in ta_by_timeframe:
+                        ta_by_timeframe[tf] = {'Overall_Signal': 'N/A', 'Indicators': {}}
+
+                    if row['signal'] and row['signal'] != 'HOLD':
+                        ta_by_timeframe[tf]['Overall_Signal'] = row['signal']
+
+                    ta_by_timeframe[tf]['Indicators'][row['indicator_name']] = round(float(row['value']), 3) if row[
+                                                                                                                    'value'] is not None else 'N/A'
+                technical_analysis_results = ta_by_timeframe
+            else:
+                print(f"Technical Analysis not found for {symbol} in DB. Attempting to calculate and save...")
+
+                calculate_and_store_technical_indicators_for_symbol(symbol)
+
+                cursor_ta.execute(
+                    "SELECT date, timeframe, indicator_name, value, signal FROM technical_indicators WHERE symbol = ? ORDER BY date DESC, timeframe",
+                    (symbol,)
+                )
+                rows_after_calc = cursor_ta.fetchall()
+                if rows_after_calc:
+                    ta_by_timeframe_recalc = {}
+                    for row in rows_after_calc:
+                        tf = row['timeframe']
+                        if tf not in ta_by_timeframe_recalc:
+                            ta_by_timeframe_recalc[tf] = {'Overall_Signal': 'N/A', 'Indicators': {}}
+                        if row['signal'] and row['signal'] != 'HOLD':
+                            ta_by_timeframe_recalc[tf]['Overall_Signal'] = row['signal']
+                        ta_by_timeframe_recalc[tf]['Indicators'][row['indicator_name']] = round(float(row['value']),
+                                                                                                3) if row[
+                                                                                                          'value'] is not None else 'N/A'
+                    technical_analysis_results = ta_by_timeframe_recalc
+                else:
+                    print(f"Failed to calculate and retrieve technical analysis for {symbol}.")
+
+        except sqlite3.Error as e:
+            print(f"Database error reading/calculating Technical Analysis for {symbol}: {e}")
+            technical_analysis_results = {}
+        except Exception as e:
+            print(f"General error during Technical Analysis for {symbol}: {e}")
+            technical_analysis_results = {}
+        finally:
+            if conn_ta:
+                conn_ta.close()
 
         details = {
             'symbol': symbol,
