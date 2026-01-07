@@ -1,21 +1,19 @@
 from flask import Flask, render_template, url_for, redirect
 import pandas as pd
 import os
-from datetime import datetime, timedelta
+from datetime import datetime
 import sqlite3
 from database import DB_FILE
-from technical_analysis.signals_generator import SignalGenerator
-from lstm_module.predictor_factory import PredictorFactory
 from crypto_facade import CryptoAnalyticsFacade
 
 app = Flask(__name__)
 
+#single entry point for all the logic
 facade = CryptoAnalyticsFacade()
 
+#configuration paths
 DATA_FOLDER = os.path.join(os.path.dirname(__file__), 'data')
 SYMBOLS_FILE = os.path.join(DATA_FOLDER, 'filter_1_symbols.csv')
-
-LSTM_LOOKBACK = 30
 
 
 def get_db_connection():
@@ -100,6 +98,10 @@ def load_dashboard_data_simple(limit=None):
 
 @app.route('/')
 def dashboard():
+    """
+        Main dashboard route.
+        Uses the facade to load simple summaries for the crypto list.
+    """
     all_cryptos = load_dashboard_data_simple(limit=20)
 
     last_updated_display = datetime.now().strftime('%Y-%m-%d')
@@ -119,7 +121,10 @@ def dashboard():
 
 @app.route('/details/<symbol>')
 def crypto_details(symbol):
-    # The Facade now handles all the heavy lifting
+    """
+        Detailed view for a specific cryptocurrency.
+        All data (LSTM, Sentiment, On-Chain, Technical) is fetched via the Facade.
+    """
     details_data = facade.get_complete_details(symbol.upper())
 
     if details_data:
