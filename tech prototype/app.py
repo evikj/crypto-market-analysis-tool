@@ -4,10 +4,6 @@ import os
 from datetime import datetime, timedelta
 import sqlite3
 from database import DB_FILE
-from lstm_module.prediction_service import predict_next_price_lstm
-from analytics_module.sentiment_analyzer import analyze_sentiment
-from on_chain.on_chain_metrics import get_on_chain_metrics
-from technical_analysis.technical_indicators_calculator import calculate_and_store_technical_indicators_for_symbol
 from technical_analysis.signals_generator import SignalGenerator
 from lstm_module.predictor_factory import PredictorFactory
 from crypto_facade import CryptoAnalyticsFacade
@@ -15,8 +11,6 @@ from crypto_facade import CryptoAnalyticsFacade
 app = Flask(__name__)
 
 facade = CryptoAnalyticsFacade()
-
-signal_generator = SignalGenerator()
 
 DATA_FOLDER = os.path.join(os.path.dirname(__file__), 'data')
 SYMBOLS_FILE = os.path.join(DATA_FOLDER, 'filter_1_symbols.csv')
