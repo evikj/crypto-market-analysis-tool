@@ -9,6 +9,7 @@ from analytics_module.sentiment_analyzer import analyze_sentiment
 from on_chain.on_chain_metrics import get_on_chain_metrics
 from technical_analysis.technical_indicators_calculator import calculate_and_store_technical_indicators_for_symbol
 from technical_analysis.signals_generator import SignalGenerator
+from lstm_module.predictor_factory import PredictorFactory
 
 
 app = Flask(__name__)
@@ -131,39 +132,10 @@ def load_crypto_full_history_for_display(symbol):
             chart_data_points.reverse()
 
             latest_data = full_history_rows_for_display[0]
-        future_prediction = "N/A"
-        if symbol == 'BTCUSDT':
-            cursor.execute(
-                "SELECT predicted_price FROM lstm_predictions WHERE symbol = ? ORDER BY date DESC LIMIT 1",
-                (symbol,)
-            )
-            lstm_res = cursor.fetchone()
-            if lstm_res and lstm_res['predicted_price'] is not None:
-                try:
-                    predicted_val_float = float(str(lstm_res['predicted_price']))
-                    future_prediction = f"${predicted_val_float:.2f}"
-                except (ValueError, TypeError) as conv_err:
-                    print(
-                        f"Error converting LSTM predicted_price to float for {symbol}: {conv_err}. Value: {lstm_res['predicted_price']}")
-                    future_prediction = "Conversion Error"
-            else:
-                cursor.execute(
-                    "SELECT close FROM historical_data WHERE symbol = ? ORDER BY date DESC LIMIT ?",
-                    (symbol, LSTM_LOOKBACK)
-                )
-                last_n_days_close_prices = [row['close'] for row in cursor.fetchall()]
-                last_n_days_close_prices.reverse()
-                if len(last_n_days_close_prices) == LSTM_LOOKBACK:
-                    try:
-                        predicted_val = predict_next_price_lstm(last_n_days_close_prices)
-                        future_prediction = f"${predicted_val:.2f} (Ad-hoc)"
-                    except Exception as e:
-                        print(f"Ad-hoc LSTM prediction failed for {symbol}: {e}")
-                        future_prediction = "Ad-hoc Failed"
-                else:
-                    future_prediction = "Not enough history for LSTM (need 30 days)"
-        else:
-            future_prediction = "N/A (Model trained only for BTCUSDT)"
+
+        #Implementation of factory pattern for lstm predictions
+            predictor = PredictorFactory.get_predictor(symbol)
+            future_prediction = predictor.get_prediction(symbol, cursor)
 
         sentiment_analysis_results = {
             'score': "N/A",
