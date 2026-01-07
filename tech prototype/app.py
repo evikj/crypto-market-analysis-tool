@@ -8,10 +8,12 @@ from lstm_module.prediction_service import predict_next_price_lstm
 from analytics_module.sentiment_analyzer import analyze_sentiment
 from on_chain.on_chain_metrics import get_on_chain_metrics
 from technical_analysis.technical_indicators_calculator import calculate_and_store_technical_indicators_for_symbol
-from technical_analysis.signals_generator import generate_signal
+from technical_analysis.signals_generator import SignalGenerator
 
 
 app = Flask(__name__)
+
+signal_generator = SignalGenerator()
 
 DATA_FOLDER = os.path.join(os.path.dirname(__file__), 'data')
 SYMBOLS_FILE = os.path.join(DATA_FOLDER, 'filter_1_symbols.csv')
@@ -282,41 +284,39 @@ def load_crypto_full_history_for_display(symbol):
 
             if ta_rows:
                 ta_by_timeframe = {}
+                current_close = float(latest_data['close']) if latest_data['close'] else None
+
                 for row in ta_rows:
                     tf = row['timeframe']
+                    indicator = row['indicator_name']
+                    value = row['value']
+
                     if tf not in ta_by_timeframe:
-                        ta_by_timeframe[tf] = {'Overall_Signal': 'N/A', 'Indicators': {}}
+                        ta_by_timeframe[tf] = {'Overall_Signal': 'HOLD', 'Indicators': {}}
 
-                    if row['signal'] and row['signal'] != 'HOLD':
-                        ta_by_timeframe[tf]['Overall_Signal'] = row['signal']
+                    #Signal calculation (Strategy pattern)
+                    #sending kwargs
+                    calculated_signal = signal_generator.generate(
+                        indicator,
+                        value,
+                        current_close_price=current_close,
+                        macd_signal_line=ta_by_timeframe[tf]['Indicators'].get('MACD_Signal')
+                    )
 
-                    ta_by_timeframe[tf]['Indicators'][row['indicator_name']] = round(float(row['value']), 3) if row[
-                                                                                                                    'value'] is not None else 'N/A'
+                    #saving results
+                    ta_by_timeframe[tf]['Indicators'][indicator] = round(float(value), 3) if value is not None else 'N/A'
+
+                    #if signal is BUY or SELL update Overall_Signal
+                    if calculated_signal in ['BUY', 'SELL']:
+                        ta_by_timeframe[tf]['Overall_Signal'] = calculated_signal
+
                 technical_analysis_results = ta_by_timeframe
+
+            #if data can't be found, recursively call
             else:
                 print(f"Technical Analysis not found for {symbol} in DB. Attempting to calculate and save...")
 
                 calculate_and_store_technical_indicators_for_symbol(symbol)
-
-                cursor_ta.execute(
-                    "SELECT date, timeframe, indicator_name, value, signal FROM technical_indicators WHERE symbol = ? ORDER BY date DESC, timeframe",
-                    (symbol,)
-                )
-                rows_after_calc = cursor_ta.fetchall()
-                if rows_after_calc:
-                    ta_by_timeframe_recalc = {}
-                    for row in rows_after_calc:
-                        tf = row['timeframe']
-                        if tf not in ta_by_timeframe_recalc:
-                            ta_by_timeframe_recalc[tf] = {'Overall_Signal': 'N/A', 'Indicators': {}}
-                        if row['signal'] and row['signal'] != 'HOLD':
-                            ta_by_timeframe_recalc[tf]['Overall_Signal'] = row['signal']
-                        ta_by_timeframe_recalc[tf]['Indicators'][row['indicator_name']] = round(float(row['value']),
-                                                                                                3) if row[
-                                                                                                          'value'] is not None else 'N/A'
-                    technical_analysis_results = ta_by_timeframe_recalc
-                else:
-                    print(f"Failed to calculate and retrieve technical analysis for {symbol}.")
 
         except sqlite3.Error as e:
             print(f"Database error reading/calculating Technical Analysis for {symbol}: {e}")
