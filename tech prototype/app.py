@@ -16,6 +16,10 @@ DATA_FOLDER = os.path.join(os.path.dirname(__file__), 'data')
 SYMBOLS_FILE = os.path.join(DATA_FOLDER, 'filter_1_symbols.csv')
 
 
+os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0'
+os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
+
+
 @app.route('/')
 def dashboard():
     """

@@ -4,8 +4,19 @@ import sqlite3
 import os
 from datetime import datetime
 
-from .signals_generator import generate_signal
-from .timeframes_resampler import resample_timeframe
+
+try:
+    from technical_analysis.signals_generator import SignalGenerator
+except ImportError:
+    from signals_generator import SignalGenerator
+
+try:
+    from technical_analysis.timeframes_resampler import resample_timeframe
+except ImportError:
+    from timeframes_resampler import resample_timeframe
+
+
+
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_FILE = os.path.join(BASE_DIR, 'data', 'crypto_analysis.db')
@@ -33,6 +44,7 @@ def calculate_and_store_technical_indicators_for_symbol(symbol):
             return False
 
         all_timeframe_data_for_db = []
+        signal_gen = SignalGenerator()
         timeframes = {'1d': 'D', '1w': 'W', '1m': 'M'}
 
         for tf_label, tf_rule in timeframes.items():
@@ -100,8 +112,8 @@ def calculate_and_store_technical_indicators_for_symbol(symbol):
                 macd_signal_val = latest_indicators.get('MACD_SIGNAL') if ind_name == 'MACD' else None
 
                 if ind_value is not None and not pd.isna(ind_value):
-                    signal = generate_signal(ind_name, float(ind_value), current_close_price=current_close,
-                                             macd_signal_line=macd_signal_val)
+                    signal = signal_gen.generate(ind_name, float(ind_value), current_close_price=current_close,
+                                                 macd_signal_line=macd_signal_val)
                 else:
                     signal = "HOLD"
                     ind_value = "N/A"
@@ -136,9 +148,22 @@ def calculate_and_store_technical_indicators_for_symbol(symbol):
             })
 
         if all_timeframe_data_for_db:
-            df_final_results = pd.DataFrame(all_timeframe_data_for_db)
-            df_final_results.to_sql('technical_indicators', conn, if_exists='append', index=False)
-            print(f"Техничка анализа за {symbol} зачувана во DB.")
+            cursor = conn.cursor()
+            for item in all_timeframe_data_for_db:
+                cursor.execute("""
+                            INSERT OR REPLACE INTO technical_indicators 
+                            (symbol, date, timeframe, indicator_name, value, signal)
+                            VALUES (?, ?, ?, ?, ?, ?)
+                        """, (
+                    item['symbol'],
+                    item['date'],
+                    item['timeframe'],
+                    item['indicator_name'],
+                    item['value'],
+                    item['signal']
+                ))
+            conn.commit()
+            print(f"Техничка анализа за {symbol} успешно ажурирана во DB (Insert/Replace).")
             return True
         else:
             return False
@@ -213,6 +238,6 @@ if __name__ == "__main__":
         conn.close()
     else:
         print(f"Technical analysis for {test_symbol} failed.")
-    print(get_overall_signal_for_timeframe(test_symbol, "1d" , "2025-12-27"))
-    print(get_overall_signal_for_timeframe(test_symbol, "1w", "2025-12-28"))
-    print(get_overall_signal_for_timeframe(test_symbol, "1m", "2025-12-31"))
+    today_str = datetime.now().strftime('%Y-%m-%d')
+    print(f"Signal for today ({today_str}):")
+    print(get_overall_signal_for_timeframe(test_symbol, "1d", today_str))

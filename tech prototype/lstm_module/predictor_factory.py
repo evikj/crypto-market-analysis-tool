@@ -1,8 +1,12 @@
 from abc import ABC, abstractmethod
 import sqlite3
 import os
-from prediction_service import predict_next_price_lstm
-
+try:
+    # app.py
+    from lstm_module.prediction_service import predict_next_price_lstm
+except ImportError:
+    # testing
+    from prediction_service import predict_next_price_lstm
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_FILE = os.path.join(BASE_DIR, 'data', 'crypto_analysis.db')
