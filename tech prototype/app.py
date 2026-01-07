@@ -10,9 +10,11 @@ from on_chain.on_chain_metrics import get_on_chain_metrics
 from technical_analysis.technical_indicators_calculator import calculate_and_store_technical_indicators_for_symbol
 from technical_analysis.signals_generator import SignalGenerator
 from lstm_module.predictor_factory import PredictorFactory
-
+from crypto_facade import CryptoAnalyticsFacade
 
 app = Flask(__name__)
+
+facade = CryptoAnalyticsFacade()
 
 signal_generator = SignalGenerator()
 
@@ -102,224 +104,6 @@ def load_dashboard_data_simple(limit=None):
             conn.close()
     return crypto_summaries
 
-
-def load_crypto_full_history_for_display(symbol):
-    details = None
-    conn = None
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-
-
-        cursor.execute(
-            "SELECT date, open, high, low, close, volume FROM historical_data WHERE symbol = ? ORDER BY date DESC LIMIT 10",
-
-            (symbol,)
-        )
-        full_history_rows_for_display = cursor.fetchall()
-
-        history_for_table = []
-        chart_labels = []
-        chart_data_points = []
-        latest_data = {'close': None, 'date': 'N/A'}
-
-        if full_history_rows_for_display:
-            history_for_table = [dict(row) for row in full_history_rows_for_display]
-
-            chart_labels = [row['date'] for row in full_history_rows_for_display]
-            chart_data_points = [float(row['close']) for row in full_history_rows_for_display]
-            chart_labels.reverse()
-            chart_data_points.reverse()
-
-            latest_data = full_history_rows_for_display[0]
-
-        #Implementation of factory pattern for lstm predictions
-            predictor = PredictorFactory.get_predictor(symbol)
-            future_prediction = predictor.get_prediction(symbol, cursor)
-
-        sentiment_analysis_results = {
-            'score': "N/A",
-            'label': "N/A",
-            'color': "text-secondary",
-            'headlines': []
-        }
-        cursor.execute(
-            "SELECT sentiment_score, sentiment_label, raw_text FROM sentiment_results WHERE symbol = ? ORDER BY date DESC LIMIT 1",
-            (symbol,)
-        )
-        saved_sentiment = cursor.fetchone()
-        if saved_sentiment:
-            sentiment_analysis_results['score'] = round(float(saved_sentiment['sentiment_score']), 3) if \
-            saved_sentiment['sentiment_score'] is not None else 'N/A'
-            sentiment_analysis_results['label'] = saved_sentiment['sentiment_label'] if saved_sentiment[
-                                                                                            'sentiment_label'] is not None else 'N/A'
-            sentiment_analysis_results['headlines'] = [saved_sentiment['raw_text']] if saved_sentiment[
-                                                                                           'raw_text'] is not None else []
-            if sentiment_analysis_results['label'] == 'POSITIVE':
-                sentiment_analysis_results['color'] = "text-success"
-            elif sentiment_analysis_results['label'] == 'NEGATIVE':
-                sentiment_analysis_results['color'] = "text-danger"
-            else:
-                sentiment_analysis_results['color'] = "text-warning"
-        else:
-            try:
-                sa_results = analyze_sentiment(symbol)
-                if sa_results:
-                    sentiment_analysis_results = sa_results
-                    save_sentiment_results_to_db(
-                        symbol=symbol,
-                        date=datetime.now().strftime('%Y-%m-%d'),
-                        source='GNews/TextBlob',
-                        score=sa_results['score'],
-                        label=sa_results['label'],
-                        raw_text=' '.join(sa_results['headlines'])
-                    )
-            except Exception as e:
-                print(f"Sentiment analysis failed for {symbol}: {e}")
-
-        on_chain_analysis_results = {
-            'Active Addresses': "N/A", 'Transaction Count': "N/A", 'Hash Rate': "N/A",
-            'Whale Count': "N/A", 'NVT Ratio': "N/A", 'TVL (USD)': "N/A"
-        }
-        conn_local = None
-        try:
-            conn_local = get_db_connection()
-            cursor_local = conn_local.cursor()
-
-            cursor_local.execute(
-                """SELECT active_addresses, transaction_count, hash_rate_thps, whale_count, nvt_ratio, tvl 
-                   FROM on_chain_metrics WHERE symbol = ? AND date = ?""",
-                (symbol, datetime.now().strftime('%Y-%m-%d'))
-            )
-            saved_metrics_row = cursor_local.fetchone()
-
-            if saved_metrics_row:
-                raw_metrics = dict(saved_metrics_row)
-            else:
-                print(f"On-Chain metrics not found for {symbol} in DB for today. Attempting to calculate and save...")
-                raw_metrics = get_on_chain_metrics(symbol)
-
-            if raw_metrics:
-                on_chain_analysis_results[
-                    'Active Addresses'] = f"{int(raw_metrics.get('active_addresses', 0)):,}" if raw_metrics.get(
-                    'active_addresses') is not None else "N/A"
-                on_chain_analysis_results[
-                    'Transaction Count'] = f"{int(raw_metrics.get('transaction_count', 0)):,}" if raw_metrics.get(
-                    'transaction_count') is not None else "N/A"
-
-                hash_rate_val = raw_metrics.get('hash_rate_thps')
-                if hash_rate_val is not None:
-                    if hash_rate_val >= 1000000:
-                        on_chain_analysis_results['Hash Rate'] = f"{float(hash_rate_val) / 1000000:.2f} EH/s"
-                    else:
-                        on_chain_analysis_results['Hash Rate'] = f"{float(hash_rate_val):.2f} TH/s"
-                elif symbol == 'ETHUSDT':
-                    on_chain_analysis_results['Hash Rate'] = "N/A (PoS)"
-                else:
-                    on_chain_analysis_results['Hash Rate'] = "N/A"
-
-                on_chain_analysis_results[
-                    'Whale Count'] = f"{int(raw_metrics.get('whale_count', 0)):,}" if raw_metrics.get(
-                    'whale_count') is not None else "N/A"
-                on_chain_analysis_results[
-                    'NVT Ratio'] = f"{float(raw_metrics.get('nvt_ratio', 0)):.2f}" if raw_metrics.get(
-                    'nvt_ratio') is not None else "N/A"
-                on_chain_analysis_results['TVL (USD)'] = f"${float(raw_metrics.get('tvl', 0)):,.2f}" if raw_metrics.get(
-                    'tvl') is not None else "N/A"
-
-        except sqlite3.Error as e:
-            print(f"Database error reading/calculating On-Chain metrics for {symbol}: {e}")
-            on_chain_analysis_results = {
-                'Active Addresses': "N/A", 'Transaction Count': "N/A", 'Hash Rate': "N/A",
-                'Whale Count': "N/A", 'NVT Ratio': "N/A", 'TVL (USD)': "N/A"
-            }
-        except Exception as e:
-            print(f"General error during On-Chain Metrics for {symbol}: {e}")
-            on_chain_analysis_results = {
-                'Active Addresses': "N/A", 'Transaction Count': "N/A", 'Hash Rate': "N/A",
-                'Whale Count': "N/A", 'NVT Ratio': "N/A", 'TVL (USD)': "N/A"
-            }
-        finally:
-            if conn_local:
-                conn_local.close()
-
-        technical_analysis_results = {}
-        conn_ta = None
-        try:
-            conn_ta = get_db_connection()
-            cursor_ta = conn_ta.cursor()
-            cursor_ta.execute(
-                "SELECT date, timeframe, indicator_name, value, signal FROM technical_indicators WHERE symbol = ? ORDER BY date DESC, timeframe",
-                (symbol,)
-            )
-            ta_rows = cursor_ta.fetchall()
-
-            if ta_rows:
-                ta_by_timeframe = {}
-                current_close = float(latest_data['close']) if latest_data['close'] else None
-
-                for row in ta_rows:
-                    tf = row['timeframe']
-                    indicator = row['indicator_name']
-                    value = row['value']
-
-                    if tf not in ta_by_timeframe:
-                        ta_by_timeframe[tf] = {'Overall_Signal': 'HOLD', 'Indicators': {}}
-
-                    #Signal calculation (Strategy pattern)
-                    #sending kwargs
-                    calculated_signal = signal_generator.generate(
-                        indicator,
-                        value,
-                        current_close_price=current_close,
-                        macd_signal_line=ta_by_timeframe[tf]['Indicators'].get('MACD_Signal')
-                    )
-
-                    #saving results
-                    ta_by_timeframe[tf]['Indicators'][indicator] = round(float(value), 3) if value is not None else 'N/A'
-
-                    #if signal is BUY or SELL update Overall_Signal
-                    if calculated_signal in ['BUY', 'SELL']:
-                        ta_by_timeframe[tf]['Overall_Signal'] = calculated_signal
-
-                technical_analysis_results = ta_by_timeframe
-
-            #if data can't be found, recursively call
-            else:
-                print(f"Technical Analysis not found for {symbol} in DB. Attempting to calculate and save...")
-
-                calculate_and_store_technical_indicators_for_symbol(symbol)
-
-        except sqlite3.Error as e:
-            print(f"Database error reading/calculating Technical Analysis for {symbol}: {e}")
-            technical_analysis_results = {}
-        except Exception as e:
-            print(f"General error during Technical Analysis for {symbol}: {e}")
-            technical_analysis_results = {}
-        finally:
-            if conn_ta:
-                conn_ta.close()
-
-        details = {
-            'symbol': symbol,
-            'price': f"${latest_data['close']:.2f}",
-            'last_updated': latest_data['date'],
-            'full_history': history_for_table,
-            'chart_data_points': chart_data_points,
-            'chart_labels': chart_labels,
-            'lstm_prediction': future_prediction,
-            'sentiment_results': sentiment_analysis_results,
-            'on_chain_results': on_chain_analysis_results,
-            'technical_results': technical_analysis_results
-        }
-    except sqlite3.Error as e:
-        print(f"Database error loading crypto details for {symbol}: {e}")
-    finally:
-        if conn:
-            conn.close()
-    return details
-
-
 @app.route('/')
 def dashboard():
     all_cryptos = load_dashboard_data_simple(limit=20)
@@ -331,13 +115,23 @@ def dashboard():
     return render_template('dashboard.html', cryptos=all_cryptos, last_updated=last_updated_display)
 
 
+# @app.route('/details/<symbol>')
+# def crypto_details(symbol):
+#     details_data = load_crypto_full_history_for_display(symbol.upper())
+#     if details_data:
+#         return render_template('details.html', crypto=details_data)
+#     return "Crypto not found", 404
+
+
 @app.route('/details/<symbol>')
 def crypto_details(symbol):
-    details_data = load_crypto_full_history_for_display(symbol.upper())
+    # The Facade now handles all the heavy lifting
+    details_data = facade.get_complete_details(symbol.upper())
+
     if details_data:
         return render_template('details.html', crypto=details_data)
-    return "Crypto not found", 404
 
+    return "Crypto not found", 404
 
 if __name__ == '__main__':
     app.run(debug=True)
