@@ -108,20 +108,25 @@ def calculate_and_store_technical_indicators_for_symbol(symbol):
 
             for ind_name in selected_indicators_names:
                 ind_value = latest_indicators.get(ind_name)
-                ...
-                if ind_value is not None and not pd.isna(ind_value):
-                    signal = signal_gen.generate(...)
-                    val_to_save = round(float(ind_value), 3)
-                else:
-                    signal = "HOLD"
-                    val_to_save = None
+                macd_signal_val = latest_indicators.get('MACD_SIGNAL') if ind_name == 'MACD' else None
+
+                signal = signal_gen.generate(
+                    ind_name,
+                    float(ind_value),
+                    current_close_price=current_close,
+                    macd_signal_line=macd_signal_val
+                )
+                val_to_save = round(float(ind_value), 3)
+            else:
+                signal = "HOLD"
+                val_to_save = None
 
                 all_timeframe_data_for_db.append({
                     'symbol': symbol,
                     'date': analysis_date,
                     'timeframe': tf_label,
                     'indicator_name': ind_name,
-                    'value': round(float(ind_value), 3) if isinstance(ind_value, (int, float)) else None,
+                    'value': val_to_save,
                     'signal': signal
                 })
 
