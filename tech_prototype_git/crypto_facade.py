@@ -160,65 +160,52 @@ class CryptoAnalyticsFacade:
         }
 
     def _get_technical_analysis(self, symbol, cursor, latest_data):
-        """Calculates indicators and generates signals using the Strategy pattern."""
-        cursor.execute("SELECT MAX(date) FROM technical_indicators WHERE symbol = ?", (symbol,))
-        last_date_res = cursor.fetchone()
-        if not last_date_res or last_date_res[0] is None:
-            calculate_and_store_technical_indicators_for_symbol(symbol)
-            return self._get_technical_analysis(symbol, cursor, latest_data)
-
-        last_date = last_date_res[0]
-
-        cursor.execute(
-            "SELECT timeframe, indicator_name, value, signal FROM technical_indicators WHERE symbol = ? AND date = ?",
-            (symbol, last_date)
-        )
-        ta_rows = cursor.fetchall()
-
-
+        """
+        Calculates indicators and generates signals using the Strategy pattern.
+        Orchestrates fetching from DB and triggering calculation if data is missing.
+        """
         ta_by_timeframe = {}
-        # Safe check for latest_data['close']
-        current_close = None
-        if latest_data and latest_data['close'] is not None:
-            current_close = float(latest_data['close'])
+        timeframes = ['1d', '1w', '1m']
 
-        for row in ta_rows:
-            tf = row['timeframe']
-            indicator = row['indicator_name']
-            raw_value = row['value']
-            tf = row['timeframe']
-            indicator = row['indicator_name']
-            val = row['value']
-            sig = row['signal']
 
-            if tf not in ta_by_timeframe:
+        cursor.execute("SELECT COUNT(DISTINCT timeframe) FROM technical_indicators WHERE symbol = ?", (symbol,))
+        count = cursor.fetchone()[0]
+
+        if count < 3:
+            from technical_analysis.technical_indicators_calculator import \
+                calculate_and_store_technical_indicators_for_symbol
+            calculate_and_store_technical_indicators_for_symbol(symbol)
+
+        for tf in timeframes:
+            cursor.execute("""
+                SELECT indicator_name, value, signal 
+                FROM technical_indicators 
+                WHERE symbol = ? AND timeframe = ? 
+                AND date = (SELECT MAX(date) FROM technical_indicators WHERE symbol = ? AND timeframe = ?)
+            """, (symbol, tf, symbol, tf))
+
+            rows = cursor.fetchall()
+
+            if rows:
                 ta_by_timeframe[tf] = {'Overall_Signal': 'HOLD', 'Indicators': {}}
 
-            # Skip numeric conversion for 'Overall_Signal' or if value is None
-            if indicator == 'Overall_Signal':
-                ta_by_timeframe[tf]['Overall_Signal'] = sig
+                for row in rows:
+                    indicator = row['indicator_name']
+                    sig = row['signal']
+                    val = row['value']
+
+                    if indicator == 'Overall_Signal':
+                        ta_by_timeframe[tf]['Overall_Signal'] = sig if sig else 'HOLD'
+                    else:
+                        if val is not None:
+                            try:
+                                ta_by_timeframe[tf]['Indicators'][indicator] = round(float(val), 3)
+                            except (ValueError, TypeError):
+                                ta_by_timeframe[tf]['Indicators'][indicator] = "N/A"
+                        else:
+                            ta_by_timeframe[tf]['Indicators'][indicator] = "N/A"
             else:
-                ta_by_timeframe[tf]['Indicators'][indicator] = round(float(val), 3) if val is not None else "N/A"
+                ta_by_timeframe[tf] = {'Overall_Signal': 'N/A', 'Indicators': {}}
 
-            # Safe float conversion for indicators
-            try:
-                numeric_value = float(raw_value)
-
-                # Strategy Pattern Call
-                signal = self.signal_generator.generate(
-                    indicator,
-                    numeric_value,
-                    current_close_price=current_close,
-                    macd_signal_line=ta_by_timeframe[tf]['Indicators'].get('MACD_Signal')
-                )
-
-                ta_by_timeframe[tf]['Indicators'][indicator] = round(numeric_value, 3)
-
-                # Update timeframe signal if strategy returns action
-                if signal in ['BUY', 'SELL']:
-                    ta_by_timeframe[tf]['Overall_Signal'] = signal
-            except (ValueError, TypeError):
-                ta_by_timeframe[tf]['Indicators'][indicator] = 'N/A'
-
-            return ta_by_timeframe
+        return ta_by_timeframe
 
