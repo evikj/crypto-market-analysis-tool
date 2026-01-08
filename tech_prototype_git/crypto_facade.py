@@ -161,19 +161,19 @@ class CryptoAnalyticsFacade:
 
     def _get_technical_analysis(self, symbol, cursor, latest_data):
         """Calculates indicators and generates signals using the Strategy pattern."""
-        cursor.execute(
-            "SELECT timeframe, indicator_name, value FROM technical_indicators WHERE symbol = ? ORDER BY date DESC, timeframe",
-            (symbol,))
-        ta_rows = cursor.fetchall()
-
-        if not ta_rows:
+        cursor.execute("SELECT MAX(date) FROM technical_indicators WHERE symbol = ?", (symbol,))
+        last_date_res = cursor.fetchone()
+        if not last_date_res or last_date_res[0] is None:
             calculate_and_store_technical_indicators_for_symbol(symbol)
-            # Retry fetching after calculation
-            cursor.execute(
-                "SELECT timeframe, indicator_name, value FROM technical_indicators WHERE symbol = ? ORDER BY date DESC, timeframe",
-                (symbol,)
-            )
-            ta_rows = cursor.fetchall()
+            return self._get_technical_analysis(symbol, cursor, latest_data)
+
+        last_date = last_date_res[0]
+
+        cursor.execute(
+            "SELECT timeframe, indicator_name, value, signal FROM technical_indicators WHERE symbol = ? AND date = ?",
+            (symbol, last_date)
+        )
+        ta_rows = cursor.fetchall()
 
 
         ta_by_timeframe = {}
@@ -181,16 +181,24 @@ class CryptoAnalyticsFacade:
         current_close = None
         if latest_data and latest_data['close'] is not None:
             current_close = float(latest_data['close'])
+
         for row in ta_rows:
             tf = row['timeframe']
             indicator = row['indicator_name']
             raw_value = row['value']
+            tf = row['timeframe']
+            indicator = row['indicator_name']
+            val = row['value']
+            sig = row['signal']
+
             if tf not in ta_by_timeframe:
                 ta_by_timeframe[tf] = {'Overall_Signal': 'HOLD', 'Indicators': {}}
 
             # Skip numeric conversion for 'Overall_Signal' or if value is None
-            if indicator == 'Overall_Signal' or raw_value is None:
-                continue
+            if indicator == 'Overall_Signal':
+                ta_by_timeframe[tf]['Overall_Signal'] = sig
+            else:
+                ta_by_timeframe[tf]['Indicators'][indicator] = round(float(val), 3) if val is not None else "N/A"
 
             # Safe float conversion for indicators
             try:

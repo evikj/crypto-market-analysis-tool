@@ -39,8 +39,8 @@ def calculate_and_store_technical_indicators_for_symbol(symbol):
         df_history['date'] = pd.to_datetime(df_history['date'])
         df_history.set_index('date', inplace=True)
 
-        if df_history.empty or len(df_history) < 30:
-            print(f"Нема доволно податоци за {symbol} за техничка анализа (потребни >=30 дена).")
+        if df_history.empty or len(df_history) < 15:
+            print(f"Нема доволно податоци за {symbol} за техничка анализа (потребни >=15 дена).")
             return False
 
         all_timeframe_data_for_db = []
@@ -57,7 +57,7 @@ def calculate_and_store_technical_indicators_for_symbol(symbol):
                 print(f"Недостасуваат потребни колони за ТА во timeframe {tf_label} за {symbol}.")
                 continue
 
-            if df_resampled.empty or len(df_resampled) < 30:
+            if df_resampled.empty or len(df_resampled) <15:
                 print(f"Нема доволно податоци за {symbol} во timeframe {tf_label} по ресемплирање.")
                 continue
 
@@ -87,8 +87,7 @@ def calculate_and_store_technical_indicators_for_symbol(symbol):
                 'RSI', 'MACD', 'MACD_SIGNAL', 'Stoch_K', 'Stoch_D', 'CCI',
                 'SMA_7', 'EMA_14', 'WMA_14', 'BB_High', 'BB_Low', 'Volume_MA_7'
             ]
-            df_resampled = df_resampled.dropna(
-                subset=[col for col in selected_indicators_names_for_dropna if col in df_resampled.columns])
+            df_resampled = df_resampled.dropna(subset=['close'])
 
             if df_resampled.empty:
                 print(
@@ -109,14 +108,13 @@ def calculate_and_store_technical_indicators_for_symbol(symbol):
 
             for ind_name in selected_indicators_names:
                 ind_value = latest_indicators.get(ind_name)
-                macd_signal_val = latest_indicators.get('MACD_SIGNAL') if ind_name == 'MACD' else None
-
+                ...
                 if ind_value is not None and not pd.isna(ind_value):
-                    signal = signal_gen.generate(ind_name, float(ind_value), current_close_price=current_close,
-                                                 macd_signal_line=macd_signal_val)
+                    signal = signal_gen.generate(...)
+                    val_to_save = round(float(ind_value), 3)
                 else:
                     signal = "HOLD"
-                    ind_value = "N/A"
+                    val_to_save = None
 
                 all_timeframe_data_for_db.append({
                     'symbol': symbol,
