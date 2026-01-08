@@ -1,0 +1,432 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CryptoFilter App - {{ crypto.symbol }} Analysis</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        body {
+            font-family: sans-serif;
+            margin: 0;
+            background-color: #e0e0e0;
+            color: #333;
+        }
+        .header-top {
+            background-color: #3498db;
+            color: white;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .header-top h1 {
+            margin: 0;
+            font-size: 24px;
+            color: white;
+        }
+        .menu-button {
+            display: none;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 20px auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .analysis-content {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 20px;
+            gap: 20px;
+        }
+        .analysis-column {
+            padding: 15px;
+            background-color: #f8f8f8;
+            border-radius: 5px;
+        }
+        .chart-and-tech-analysis-area {
+            flex: 2;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .chart-column {
+            flex-grow: 1;
+            padding: 0;
+        }
+        .right-panel-group {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .sentiment-on-chain-column {
+            padding: 15px;
+            background-color: #cccccc;
+            border-radius: 5px;
+            flex-grow: 1;
+        }
+
+        .technical-analysis-block {
+            padding: 15px;
+            background-color: #cccccc;
+            border-radius: 5px;
+            flex-grow: 1;
+        }
+        .technical-analysis-block .timeframe-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 5px;
+            margin-bottom: 10px;
+        }
+        .technical-analysis-block .timeframe-row h5 {
+            margin: 0;
+            font-weight: bold;
+        }
+        .technical-analysis-block .indicator-item {
+            margin-bottom: 5px;
+        }
+        .technical-analysis-block .indicator-item span {
+            margin-left: 5px;
+        }
+        .technical-analysis-section {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    margin-top: 15px;
+}
+.timeframe-column {
+    flex: 1;
+    padding: 10px;
+    background-color: #cccccc;
+    border-radius: 5px;
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.1);
+}
+.timeframe-column h5 {
+    margin-top: 0;
+    margin-bottom: 10px;
+    font-size: 16px;
+    color: #3498db;
+    text-align: center;
+}
+.timeframe-column p {
+    margin-bottom: 5px;
+}
+.overall-signal-badge-bold {
+    font-weight: bold;
+    font-size: 1rem;
+    display: block;
+    width: fit-content;
+    margin: 0 auto 10px auto;
+    padding: .5em .8em;
+    border-radius: .25rem;
+    color: white;
+}
+.overall-signal-badge-bold.bg-success { background-color: #28a745 !important; }
+.overall-signal-badge-bold.bg-danger { background-color: #dc3545 !important; }
+.overall-signal-badge-bold.bg-secondary { background-color: #6c757d !important; }
+
+.timeframe-column ul {
+    padding-left: 0;
+    list-style: none;
+}
+.timeframe-column li {
+    font-size: 13px;
+    margin-bottom: 3px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.timeframe-column li .badge {
+    margin-left: auto;
+}
+
+
+        .back-button, .toggle-view-button {
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+        }
+        .back-button {
+            background-color: #6c757d;
+            border-color: #6c757d;
+            color: white;
+            margin-bottom: 20px;
+        }
+        .back-button:hover {
+            background-color: #5a6268;
+            border-color: #545b62;
+        }
+        .back-button .arrow { margin-right: 8px; }
+
+        .toggle-view-button {
+            background-color: #17a2b8;
+            border-color: #17a2b8;
+            color: white;
+            margin-bottom: 20px;
+        }
+        .toggle-view-button:hover {
+            background-color: #138496;
+            border-color: #138496;
+        }
+
+        .chart-area {
+            border: 1px solid #ccc;
+            height: 400px;
+            background-color: #e9e9e9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #666;
+            margin-top: 0;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .indicators-and-lstm-column h3, .sentiment-on-chain-column h3, .technical-analysis-block h3 {
+            margin-top: 0;
+            font-size: 18px;
+            font-weight: bold;
+        }
+        .indicators-and-lstm-column p, .sentiment-on-chain-column p, .technical-analysis-block p { margin: 5px 0; }
+        .recommendation {
+            font-weight: bold;
+            font-size: 18px;
+            color: #dc3545;
+        }
+        .sentiment-headlines ul {
+            padding-left: 20px;
+        }
+        .sentiment-headlines li {
+            font-size: 13px;
+            margin-bottom: 5px;
+        }
+        .on-chain-metrics-table th, .on-chain-metrics-table td {
+            padding: 5px 0;
+            font-size: 14px;
+        }
+        .historical-table {
+            font-size: 12px;
+            width: 100%;
+            margin-top: 10px;
+        }
+        .historical-table th, .historical-table td {
+            text-align: center;
+            white-space: nowrap;
+        }
+        .indicators-and-lstm-column{
+            background-color: #cccccc;
+        }
+    </style>
+</head>
+<body>
+    <div class="header-top">
+        <h1>CryptoFilter App</h1>
+        <a href="#" class="menu-button">Menu</a>
+    </div>
+
+    <div class="container">
+        <h2>{{ crypto.symbol }} Analysis</h2>
+        <p class="last-updated">Last Updated: {{ crypto.last_updated }}</p>
+
+        <div class="navigation-buttons">
+            <a href="{{ url_for('dashboard') }}" class="btn btn-secondary back-button"><span class="arrow">←</span> Back to List</a>
+            <button id="toggleViewButton" class="btn toggle-view-button">Show Raw Data</button>
+        </div>
+
+        <div class="analysis-content">
+            <div class="chart-and-tech-analysis-area">
+                <div class="chart-column analysis-column">
+                    <h3>Price Chart Area</h3>
+                    <div class="card chart-area">
+                        <div class="card-body text-center" style="width: 100%; height: 100%;">
+                            <canvas id="priceChart"></canvas>
+                            <div id="historicalTableView" style="display: none; width: 100%; height: 100%; padding: 15px; position: absolute; top: 0; left: 0; background-color: white; overflow-x: auto;">
+                                <p style="margin-bottom: 10px; font-weight: bold;">Последни 10 записи:</p>
+                                {% if crypto.full_history %}
+                                    <table class="table table-sm table-bordered historical-table">
+                                        <thead>
+                                            <tr>
+                                                {% for key in crypto.full_history[0].keys() %}
+                                                    <th>{{ key }}</th>
+                                                {% endfor %}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for row in crypto.full_history %}
+                                                <tr>
+                                                    {% for value in row.values() %}
+                                                        <td>{{ value }}</td>
+                                                    {% endfor %}
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                {% else %}
+                                    <p>Нема достапни историски податоци за прикажување.</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <h4 class="mt-4" style="text-align: center;"><strong>Technical Analysis</strong></h4>
+{% if crypto.technical_results %}
+    <div class="technical-analysis-section">
+        {% for tf_label in ['1d', '1w', '1m'] %} {# Експлицитна јамка за редослед #}
+            {% set tf_data = crypto.technical_results.get(tf_label, {'Overall_Signal': 'N/A', 'Indicators': {}}) %}
+            <div class="timeframe-column">
+                <h5>Timeframe: {{ tf_label.upper() }}</h5>
+                <p>
+                    {% if tf_data.Overall_Signal %}
+                        <span class="overall-signal-badge-bold {% if tf_data.Overall_Signal == 'BUY' %}bg-success{% elif tf_data.Overall_Signal == 'SELL' %}bg-danger{% else %}bg-secondary{% endif %}">{{ tf_data.Overall_Signal }}</span>
+                    {% else %}
+                        <span class="overall-signal-badge-bold bg-secondary">N/A</span>
+                    {% endif %}
+                </p>
+                <h6>Indicators:</h6>
+                <ul class="list-unstyled">
+                    {% for ind_name in ['RSI', 'MACD', 'Stoch_K', 'Stoch_D', 'CCI', 'SMA_7', 'EMA_14', 'WMA_14', 'BB_High', 'BB_Low', 'Volume_MA_7'] %} {# Експлицитен редослед на индикатори #}
+                        <li class="indicator-item">{{ ind_name }}: <span class="badge bg-secondary">{{ tf_data.Indicators.get(ind_name, 'N/A') }}</span></li>
+                    {% endfor %}
+                </ul>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <p>Нема достапни технички индикатори за прикажување.</p>
+{% endif %}
+
+            <div class="right-panel-group">
+
+                <div class="indicators-and-lstm-column analysis-column">
+                    <h3>LSTM Prediction</h3>
+                    <p>Tomorrow's Price: <span class="badge bg-primary">{{ crypto.lstm_prediction }}</span></p>
+
+                </div>
+
+                <div class="sentiment-on-chain-column analysis-column">
+                    <h3>Sentiment Analysis</h3>
+                    <p>Overall Sentiment: <span class="badge {{ crypto.sentiment_results.color }}">{{ crypto.sentiment_results.label }}</span></p>
+                    <p>Score: <span class="badge bg-secondary">{{ crypto.sentiment_results.score }}</span></p>
+                    <p>Subjectivity: <span class="badge bg-secondary">{{ crypto.sentiment_results.subjectivity }}</span></p>
+                    <h5 class="mt-3">News Headlines:</h5>
+                    <ul class="list-unstyled sentiment-headlines">
+                        {% for headline in crypto.sentiment_results.headlines %}
+                        <li>{{ headline }}</li>
+                        {% endfor %}
+                    </ul>
+
+                    <h4 class="mt-4" style="font-weight: bold;">On-Chain Metrics</h4>
+                    <table class="table table-sm table-borderless on-chain-metrics-table">
+                        <tbody>
+                            {% for metric_name, value in crypto.on_chain_results.items() %}
+                            <tr>
+                                <th style="width: 60%; text-align: left;">{{ metric_name }}</th>
+                                <td style="width: 40%; text-align: right;"><span class="badge bg-primary">{{ value }}</span></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const toggleButton = document.getElementById('toggleViewButton');
+            const chartCanvas = document.getElementById('priceChart');
+            const historicalTableView = document.getElementById('historicalTableView');
+            let priceChartInstance;
+
+            const chartLabels = JSON.parse('{{ crypto.chart_labels | tojson | safe }}');
+            const chartDataPoints = JSON.parse('{{ crypto.chart_data_points | tojson | safe }}');
+
+            chartCanvas.style.display = 'block';
+            historicalTableView.style.display = 'none';
+            toggleButton.textContent = 'Show Raw Data';
+
+            if (chartCanvas && typeof Chart !== 'undefined' &&
+                Array.isArray(chartLabels) && chartLabels.length > 0 &&
+                Array.isArray(chartDataPoints) && chartDataPoints.length > 0) {
+
+                const ctx = chartCanvas.getContext('2d');
+                priceChartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: chartLabels,
+                        datasets: [{
+                            label: 'Price',
+                            data: chartDataPoints,
+                            borderColor: '#dc3545',
+                            backgroundColor: 'rgba(220, 53, 69, 0.2)',
+                            tension: 0.1,
+                            fill: false
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: {
+                                title: {
+                                    display: true,
+                                    text: 'Date'
+                                }
+                            },
+                            y: {
+                                title: {
+                                    display: true,
+                                    text: 'Price'
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: {
+                                display: false
+                            }
+                        }
+                    }
+                });
+            } else {
+                const chartContainer = chartCanvas.parentElement;
+                chartCanvas.style.display = 'none';
+                chartContainer.innerHTML = '<p style="text-align: center; color: #666; margin-top: 50px;">Нема доволно податоци за графиконот (потребни >= 10 дена).</p>';
+            }
+
+
+            toggleButton.addEventListener('click', function() {
+                if (historicalTableView.style.display === 'block') {
+                    if (priceChartInstance) {
+                        chartCanvas.style.display = 'block';
+                        historicalTableView.style.display = 'none';
+                        toggleButton.textContent = 'Show Raw Data';
+                    } else {
+                        chartCanvas.style.display = 'none';
+                        historicalTableView.style.display = 'none';
+                        toggleButton.textContent = 'Show Raw Data';
+                    }
+                } else {
+                    chartCanvas.style.display = 'none';
+                    historicalTableView.style.display = 'block';
+                    toggleButton.textContent = 'Show Chart';
+                }
+            });
+        });
+    </script>
+    </div></body>
+</html>
+

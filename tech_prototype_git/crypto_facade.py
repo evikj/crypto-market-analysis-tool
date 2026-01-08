@@ -1,0 +1,216 @@
+import sqlite3
+import os
+import pandas as pd
+from datetime import datetime
+from database import DB_FILE
+
+from lstm_module.predictor_factory import PredictorFactory
+from analytics_module.sentiment_analyzer import analyze_sentiment
+from on_chain.on_chain_metrics import get_on_chain_metrics
+from technical_analysis.technical_indicators_calculator import calculate_and_store_technical_indicators_for_symbol
+from technical_analysis.signals_generator import SignalGenerator
+
+
+class CryptoAnalyticsFacade:
+    def __init__(self):
+        self.signal_generator = SignalGenerator()
+
+    def _get_db_connection(self):
+        conn = sqlite3.connect(DB_FILE)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def get_dashboard_summaries(self, symbols_file, limit=20):
+        """Fetches simple data for the main dashboard table."""
+        if not os.path.exists(symbols_file):
+            return []
+
+        symbols_df = pd.read_csv(symbols_file)
+        symbols_to_fetch = symbols_df['symbol'].tolist()[:limit] if limit else symbols_df['symbol'].tolist()
+
+        summaries = []
+        conn = self._get_db_connection()
+        cursor = conn.cursor()
+        try:
+            for symbol in symbols_to_fetch:
+                cursor.execute(
+                    "SELECT date, close FROM historical_data WHERE symbol = ? ORDER BY date DESC LIMIT 2",
+                    (symbol,)
+                )
+                rows = cursor.fetchall()
+                if rows:
+                    latest_close = float(rows[0]['close'])
+                    change_val, change_pct = "N/A", "N/A"
+                    if len(rows) == 2:
+                        prev_close = float(rows[1]['close'])
+                        diff = latest_close - prev_close
+                        change_val = f"{diff:+.2f}"
+                        change_pct = f"{(diff / prev_close) * 100:+.2f}%"
+
+                    summaries.append({
+                        'symbol': symbol,
+                        'price': f"${latest_close:.2f}",
+                        'daily_change': change_val,
+                        'daily_change_percent': change_pct,
+                        'last_updated': rows[0]['date']
+                    })
+            return summaries
+        finally:
+            conn.close()
+
+    def get_complete_details(self, symbol):
+        """Orchestrates all analytics for the details page."""
+        conn = self._get_db_connection()
+        cursor = conn.cursor()
+        try:
+            history_data = self._fetch_historical_data(symbol, cursor)
+            if not history_data['latest_data']: return None
+
+            return {
+                'symbol': symbol,
+                'price': f"${history_data['latest_data']['close']:.2f}",
+                'last_updated': history_data['latest_data']['date'],
+                'full_history': history_data['history_for_table'],
+                'chart_data_points': history_data['chart_data_points'],
+                'chart_labels': history_data['chart_labels'],
+                'lstm_prediction': self._get_predictions(symbol, cursor),
+                'sentiment_results': self._get_sentiment_analysis(symbol, cursor, conn),  # Pass conn to save results
+                'on_chain_results': self._get_on_chain_metrics(symbol, cursor),
+                'technical_results': self._get_technical_analysis(symbol, cursor, history_data['latest_data'])
+            }
+        finally:
+            conn.close()
+
+    # --- Private Helper Methods ---
+
+    def _fetch_historical_data(self, symbol, cursor):
+        cursor.execute(
+            "SELECT date, open, high, low, close, volume FROM historical_data WHERE symbol = ? ORDER BY date DESC LIMIT 10",
+            (symbol,))
+        rows = cursor.fetchall()
+        if not rows: return {'latest_data': None}
+
+        labels = [row['date'] for row in rows]
+        prices = [float(row['close']) for row in rows]
+        labels.reverse()
+        prices.reverse()
+
+        return {
+            'history_for_table': [dict(row) for row in rows],
+            'chart_labels': labels,
+            'chart_data_points': prices,
+            'latest_data': rows[0]
+        }
+
+    def _get_predictions(self, symbol, cursor):
+        predictor = PredictorFactory.get_predictor(symbol)
+        return predictor.get_prediction(symbol, cursor)
+
+    def _get_sentiment_analysis(self, symbol, cursor, conn):
+        cursor.execute(
+            "SELECT sentiment_score, sentiment_label, raw_text FROM sentiment_results WHERE symbol = ? ORDER BY date DESC LIMIT 1",
+            (symbol,))
+        saved = cursor.fetchone()
+
+        if saved:
+            label = saved['sentiment_label'] or 'N/A'
+            color = "text-success" if label == 'POSITIVE' else "text-danger" if label == 'NEGATIVE' else "text-warning"
+
+            # SAFE CONVERSION HERE:
+            score_val = 'N/A'
+            if saved['sentiment_score'] is not None:
+                try:
+                    score_val = round(float(saved['sentiment_score']), 3)
+                except ValueError:
+                    score_val = 'N/A'
+
+            return {
+                'score': score_val,
+                'label': label,
+                'color': color,
+                'headlines': [saved['raw_text']] if saved['raw_text'] else []
+            }
+
+        # Trigger live analysis AND save it to DB
+        try:
+            res = analyze_sentiment(symbol)
+            cursor.execute('''INSERT OR REPLACE INTO sentiment_results (symbol, date, source, sentiment_score, sentiment_label, raw_text)
+                              VALUES (?, ?, ?, ?, ?, ?)''',
+                           (symbol, datetime.now().strftime('%Y-%m-%d'), 'GNews', res['score'], res['label'],
+                            ' '.join(res['headlines'])))
+            conn.commit()
+            return res
+        except:
+            return {'score': 'N/A', 'label': 'N/A', 'color': 'text-secondary', 'headlines': []}
+
+    def _get_on_chain_metrics(self, symbol, cursor):
+        today = datetime.now().strftime('%Y-%m-%d')
+        cursor.execute("SELECT * FROM on_chain_metrics WHERE symbol = ? AND date = ?", (symbol, today))
+        row = cursor.fetchone()
+        metrics = dict(row) if row else get_on_chain_metrics(symbol)
+
+        if not metrics: return {k: "N/A" for k in ['Active Addresses', 'Whale Count', 'NVT Ratio', 'TVL (USD)']}
+
+        return {
+            'Active Addresses': f"{int(metrics.get('active_addresses', 0)):,}" if metrics.get(
+                'active_addresses') else "N/A",
+            'Whale Count': f"{int(metrics.get('whale_count', 0)):,}" if metrics.get('whale_count') else "N/A",
+            'NVT Ratio': f"{float(metrics.get('nvt_ratio', 0)):.2f}" if metrics.get('nvt_ratio') else "N/A",
+            'TVL (USD)': f"${float(metrics.get('tvl', 0)):,.2f}" if metrics.get('tvl') else "N/A"
+        }
+
+    def _get_technical_analysis(self, symbol, cursor, latest_data):
+        """Calculates indicators and generates signals using the Strategy pattern."""
+        cursor.execute(
+            "SELECT timeframe, indicator_name, value FROM technical_indicators WHERE symbol = ? ORDER BY date DESC, timeframe",
+            (symbol,))
+        ta_rows = cursor.fetchall()
+
+        if not ta_rows:
+            calculate_and_store_technical_indicators_for_symbol(symbol)
+            # Retry fetching after calculation
+            cursor.execute(
+                "SELECT timeframe, indicator_name, value FROM technical_indicators WHERE symbol = ? ORDER BY date DESC, timeframe",
+                (symbol,)
+            )
+            ta_rows = cursor.fetchall()
+
+
+        ta_by_timeframe = {}
+        # Safe check for latest_data['close']
+        current_close = None
+        if latest_data and latest_data['close'] is not None:
+            current_close = float(latest_data['close'])
+        for row in ta_rows:
+            tf = row['timeframe']
+            indicator = row['indicator_name']
+            raw_value = row['value']
+            if tf not in ta_by_timeframe:
+                ta_by_timeframe[tf] = {'Overall_Signal': 'HOLD', 'Indicators': {}}
+
+            # Skip numeric conversion for 'Overall_Signal' or if value is None
+            if indicator == 'Overall_Signal' or raw_value is None:
+                continue
+
+            # Safe float conversion for indicators
+            try:
+                numeric_value = float(raw_value)
+
+                # Strategy Pattern Call
+                signal = self.signal_generator.generate(
+                    indicator,
+                    numeric_value,
+                    current_close_price=current_close,
+                    macd_signal_line=ta_by_timeframe[tf]['Indicators'].get('MACD_Signal')
+                )
+
+                ta_by_timeframe[tf]['Indicators'][indicator] = round(numeric_value, 3)
+
+                # Update timeframe signal if strategy returns action
+                if signal in ['BUY', 'SELL']:
+                    ta_by_timeframe[tf]['Overall_Signal'] = signal
+            except (ValueError, TypeError):
+                ta_by_timeframe[tf]['Indicators'][indicator] = 'N/A'
+
+            return ta_by_timeframe
+

@@ -1,0 +1,11 @@
+flask
+pandas
+joblib
+keras
+tensorflow
+textblob
+ta
+numpy
+scipy
+scikit-learn
+matplotlib
