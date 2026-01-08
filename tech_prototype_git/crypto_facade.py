@@ -172,8 +172,7 @@ class CryptoAnalyticsFacade:
         count = cursor.fetchone()[0]
 
         if count < 3:
-            from technical_analysis.technical_indicators_calculator import \
-                calculate_and_store_technical_indicators_for_symbol
+            from technical_analysis.technical_indicators_calculator import calculate_and_store_technical_indicators_for_symbol
             calculate_and_store_technical_indicators_for_symbol(symbol)
 
         for tf in timeframes:
@@ -197,11 +196,8 @@ class CryptoAnalyticsFacade:
                     if indicator == 'Overall_Signal':
                         ta_by_timeframe[tf]['Overall_Signal'] = sig if sig else 'HOLD'
                     else:
-                        if val is not None:
-                            try:
-                                ta_by_timeframe[tf]['Indicators'][indicator] = round(float(val), 3)
-                            except (ValueError, TypeError):
-                                ta_by_timeframe[tf]['Indicators'][indicator] = "N/A"
+                        if val is not None and str(val).lower() != 'none':
+                            ta_by_timeframe[tf]['Indicators'][indicator] = round(float(val), 3)
                         else:
                             ta_by_timeframe[tf]['Indicators'][indicator] = "N/A"
             else:

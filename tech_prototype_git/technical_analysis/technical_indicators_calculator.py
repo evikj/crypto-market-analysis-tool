@@ -110,16 +110,22 @@ def calculate_and_store_technical_indicators_for_symbol(symbol):
                 ind_value = latest_indicators.get(ind_name)
                 macd_signal_val = latest_indicators.get('MACD_SIGNAL') if ind_name == 'MACD' else None
 
-                signal = signal_gen.generate(
-                    ind_name,
-                    float(ind_value),
-                    current_close_price=current_close,
-                    macd_signal_line=macd_signal_val
-                )
-                val_to_save = round(float(ind_value), 3)
-            else:
-                signal = "HOLD"
-                val_to_save = None
+                if ind_value is not None and not pd.isna(ind_value):
+                    try:
+                        signal = signal_gen.generate(
+                            ind_name,
+                            float(ind_value),
+                            current_close_price=current_close,
+                            macd_signal_line=macd_signal_val
+                        )
+                        val_to_save = round(float(ind_value), 3)
+                    except Exception as e:
+                        print(f"Error generating signal for {ind_name}: {e}")
+                        signal = "HOLD"
+                        val_to_save = None
+                else:
+                    signal = "HOLD"
+                    val_to_save = None
 
                 all_timeframe_data_for_db.append({
                     'symbol': symbol,
@@ -134,6 +140,7 @@ def calculate_and_store_technical_indicators_for_symbol(symbol):
                     buy_score += 1
                 elif signal == "SELL":
                     sell_score += 1
+
 
             overall_signal = "HOLD"
             if buy_score > sell_score:
