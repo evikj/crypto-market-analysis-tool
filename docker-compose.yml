@@ -1,26 +1,37 @@
-version: '3.9'
+version: "3.9"
 
 services:
   main_app:
-    build: ./Main_App
+    build:
+      context: ./Main_App
     container_name: main_app
     ports:
       - "5000:5000"
+    environment:
+      LSTM_SERVICE_URL: "http://lstm_service:5001/predict"
+      TA_SERVICE_URL: "http://technical_analysis_service:5002/analyze"
+    depends_on:
+      - lstm_service
+      - technical_analysis_service
     volumes:
       - ./Main_App/data:/app/data
 
   lstm_service:
-    build: ./LSTM_Service
+    build:
+      context: ./LSTM_Service
     container_name: lstm_service
     ports:
       - "5001:5001"
-    depends_on:
-      - main_app
+    volumes:
+      - ./LSTM_Service:/app
+    restart: unless-stopped
 
   technical_analysis_service:
-    build: ./Technical_Analysis_Service
+    build:
+      context: ./Technical_Analysis_Service
     container_name: technical_analysis_service
     ports:
       - "5002:5002"
-    depends_on:
-      - main_app
+    volumes:
+      - ./Technical_Analysis_Service:/app
+    restart: unless-stopped
