@@ -1,19 +1,24 @@
+# Main_App/crypto_facade.py
+
 import sqlite3
 import os
 import pandas as pd
+import requests  # Додадено за микросервисна комуникација
 from datetime import datetime
 from database import DB_FILE
 
 from lstm_module.predictor_factory import PredictorFactory
 from analytics_module.sentiment_analyzer import analyze_sentiment
 from on_chain.on_chain_metrics import get_on_chain_metrics
-from technical_analysis.technical_indicators_calculator import calculate_and_store_technical_indicators_for_symbol
-from technical_analysis.signals_generator import SignalGenerator
+
+# Дефинирање на URL-то за Техничка Анализа микросервисот
+TA_SERVICE_URL = os.getenv('TA_SERVICE_URL', 'http://localhost:5002/analyze')
 
 
 class CryptoAnalyticsFacade:
     def __init__(self):
-        self.signal_generator = SignalGenerator()
+        # Тргнат е SignalGenerator бидејќи тој сега е во Technical_Analysis_Service
+        pass
 
     def _get_db_connection(self):
         conn = sqlite3.connect(DB_FILE)
@@ -74,7 +79,7 @@ class CryptoAnalyticsFacade:
                 'chart_data_points': history_data['chart_data_points'],
                 'chart_labels': history_data['chart_labels'],
                 'lstm_prediction': self._get_predictions(symbol, cursor),
-                'sentiment_results': self._get_sentiment_analysis(symbol, cursor, conn),  # Pass conn to save results
+                'sentiment_results': self._get_sentiment_analysis(symbol, cursor, conn),
                 'on_chain_results': self._get_on_chain_metrics(symbol, cursor),
                 'technical_results': self._get_technical_analysis(symbol, cursor, history_data['latest_data'])
             }
@@ -115,23 +120,16 @@ class CryptoAnalyticsFacade:
         if saved:
             label = saved['sentiment_label'] or 'N/A'
             color = "text-success" if label == 'POSITIVE' else "text-danger" if label == 'NEGATIVE' else "text-warning"
-
-            # SAFE CONVERSION HERE:
             score_val = 'N/A'
             if saved['sentiment_score'] is not None:
                 try:
                     score_val = round(float(saved['sentiment_score']), 3)
-                except ValueError:
+                except:
                     score_val = 'N/A'
 
-            return {
-                'score': score_val,
-                'label': label,
-                'color': color,
-                'headlines': [saved['raw_text']] if saved['raw_text'] else []
-            }
+            return {'score': score_val, 'label': label, 'color': color,
+                    'headlines': [saved['raw_text']] if saved['raw_text'] else []}
 
-        # Trigger live analysis AND save it to DB
         try:
             res = analyze_sentiment(symbol)
             cursor.execute('''INSERT OR REPLACE INTO sentiment_results (symbol, date, source, sentiment_score, sentiment_label, raw_text)
@@ -148,7 +146,6 @@ class CryptoAnalyticsFacade:
         cursor.execute("SELECT * FROM on_chain_metrics WHERE symbol = ? AND date = ?", (symbol, today))
         row = cursor.fetchone()
         metrics = dict(row) if row else get_on_chain_metrics(symbol)
-
         if not metrics: return {k: "N/A" for k in ['Active Addresses', 'Whale Count', 'NVT Ratio', 'TVL (USD)']}
 
         return {
@@ -161,20 +158,33 @@ class CryptoAnalyticsFacade:
 
     def _get_technical_analysis(self, symbol, cursor, latest_data):
         """
-        Calculates indicators and generates signals using the Strategy pattern.
-        Orchestrates fetching from DB and triggering calculation if data is missing.
+        Рефакторирано: Користи локална база, а ако податоците недостасуваат, повикува ТА Микросервис.
         """
         ta_by_timeframe = {}
         timeframes = ['1d', '1w', '1m']
 
-
+        # Провери дали имаме податоци во базата
         cursor.execute("SELECT COUNT(DISTINCT timeframe) FROM technical_indicators WHERE symbol = ?", (symbol,))
         count = cursor.fetchone()[0]
 
         if count < 3:
-            from technical_analysis.technical_indicators_calculator import calculate_and_store_technical_indicators_for_symbol
-            calculate_and_store_technical_indicators_for_symbol(symbol)
+            # АКО НЕМА ПОДАТОЦИ, ПОВИКАЈ ГО МИКРОСЕРВИСОТ
+            print(f"Повикувам Technical Analysis Service за {symbol}...")
+            cursor.execute(
+                "SELECT date, open, high, low, close, volume FROM historical_data WHERE symbol = ? ORDER BY date ASC",
+                (symbol,))
+            history_rows = [dict(row) for row in cursor.fetchall()]
 
+            try:
+                response = requests.post(TA_SERVICE_URL, json={'symbol': symbol, 'history': history_rows}, timeout=15)
+                if response.status_code == 200:
+                    api_results = response.json().get('analysis', [])
+                    return self._process_api_ta_results(api_results)
+            except Exception as e:
+                print(f"Грешка при комуникација со ТА Микросервис: {e}")
+                return {tf: {'Overall_Signal': 'Error', 'Indicators': {}} for tf in timeframes}
+
+        # Ако има податоци во база, извлечи ги (стара логика)
         for tf in timeframes:
             cursor.execute("""
                 SELECT indicator_name, value, signal 
@@ -182,26 +192,36 @@ class CryptoAnalyticsFacade:
                 WHERE symbol = ? AND timeframe = ? 
                 AND date = (SELECT MAX(date) FROM technical_indicators WHERE symbol = ? AND timeframe = ?)
             """, (symbol, tf, symbol, tf))
-
             rows = cursor.fetchall()
 
+            ta_by_timeframe[tf] = {'Overall_Signal': 'HOLD', 'Indicators': {}}
             if rows:
-                ta_by_timeframe[tf] = {'Overall_Signal': 'HOLD', 'Indicators': {}}
-
                 for row in rows:
-                    indicator = row['indicator_name']
-                    sig = row['signal']
-                    val = row['value']
-
-                    if indicator == 'Overall_Signal':
-                        ta_by_timeframe[tf]['Overall_Signal'] = sig if sig else 'HOLD'
+                    ind, sig, val = row['indicator_name'], row['signal'], row['value']
+                    if ind == 'Overall_Signal':
+                        ta_by_timeframe[tf]['Overall_Signal'] = sig or 'HOLD'
                     else:
-                        if val is not None and str(val).lower() != 'none':
-                            ta_by_timeframe[tf]['Indicators'][indicator] = round(float(val), 3)
-                        else:
-                            ta_by_timeframe[tf]['Indicators'][indicator] = "N/A"
+                        ta_by_timeframe[tf]['Indicators'][ind] = round(float(val), 3) if val is not None and str(
+                            val).lower() != 'none' else "N/A"
             else:
                 ta_by_timeframe[tf] = {'Overall_Signal': 'N/A', 'Indicators': {}}
 
         return ta_by_timeframe
 
+    def _process_api_ta_results(self, api_results):
+        """Помошна функција за пакување на резултатите од АПИ во формат за UI."""
+        formatted = {}
+        for item in api_results:
+            tf = item['timeframe']
+            ind = item['indicator']
+            sig = item['signal']
+            val = item['value']
+
+            if tf not in formatted:
+                formatted[tf] = {'Overall_Signal': 'HOLD', 'Indicators': {}}
+
+            if ind == 'Overall_Signal':
+                formatted[tf]['Overall_Signal'] = sig
+            else:
+                formatted[tf]['Indicators'][ind] = round(float(val), 3) if val is not None else "N/A"
+        return formatted
