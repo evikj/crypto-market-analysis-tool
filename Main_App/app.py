@@ -5,9 +5,9 @@ from datetime import datetime
 import sqlite3
 from database import DB_FILE
 from crypto_facade import CryptoAnalyticsFacade
-
+from flask_cors import CORS
 app = Flask(__name__)
-
+CORS(app)
 #single entry point for all the logic
 facade = CryptoAnalyticsFacade()
 
