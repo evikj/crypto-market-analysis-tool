@@ -2,9 +2,9 @@
 from flask import Flask, request, jsonify
 from prediction_service import predict_next_price_lstm
 import os
-
+from flask_cors import CORS
 app = Flask(__name__)
-
+CORS(app)
 
 @app.route('/predict', methods=['POST'])
 def predict():

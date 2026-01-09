@@ -4,7 +4,7 @@ WORKDIR /app
 
 COPY . .
 
-RUN pip install --no-cache-dir flask keras tensorflow numpy joblib scikit-learn
+RUN pip install --no-cache-dir flask keras tensorflow numpy joblib scikit-learn flask_cors
 
 EXPOSE 5001
 

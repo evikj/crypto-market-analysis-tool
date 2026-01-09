@@ -2,9 +2,9 @@
 from flask import Flask, request, jsonify
 import pandas as pd
 from technical_indicators_calculator import calculate_all_indicators
-
+from flask_cors import CORS
 app = Flask(__name__)
-
+CORS(app)
 @app.route('/analyze', methods=['POST'])
 def analyze():
     data = request.get_json()

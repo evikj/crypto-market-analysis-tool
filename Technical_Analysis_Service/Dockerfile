@@ -4,7 +4,7 @@ WORKDIR /app
 
 COPY . .
 
-RUN pip install --no-cache-dir flask pandas numpy ta
+RUN pip install --no-cache-dir flask pandas numpy ta flask_cors
 
 EXPOSE 5002
 

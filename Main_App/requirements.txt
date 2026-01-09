@@ -9,3 +9,4 @@ numpy
 scipy
 scikit-learn
 matplotlib
+flask_cors
