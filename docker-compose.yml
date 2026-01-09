@@ -1,0 +1,26 @@
+version: '3.9'
+
+services:
+  main_app:
+    build: ./Main_App
+    container_name: main_app
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./Main_App/data:/app/data
+
+  lstm_service:
+    build: ./LSTM_Service
+    container_name: lstm_service
+    ports:
+      - "5001:5001"
+    depends_on:
+      - main_app
+
+  technical_analysis_service:
+    build: ./Technical_Analysis_Service
+    container_name: technical_analysis_service
+    ports:
+      - "5002:5002"
+    depends_on:
+      - main_app
