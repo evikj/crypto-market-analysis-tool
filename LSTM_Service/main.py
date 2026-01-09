@@ -16,14 +16,12 @@ def predict():
     symbol = data.get('symbol', 'Unknown')
     prices = data.get('prices', [])
 
-    # Проверка за должина на низата
     if len(prices) < 30:
         return jsonify({
             "status": "error",
             "message": f"Потребни се 30 цени, добиени {len(prices)}"
         }), 400
 
-    # Ограничување само за Bitcoin (како што беше во прототипот)
     if 'BTC' not in symbol.upper():
         return jsonify({
             "status": "error",
@@ -47,5 +45,5 @@ def health():
 
 
 if __name__ == '__main__':
-    # Стартување на порта 5001
+
     app.run(host='0.0.0.0', port=5001, debug=True)

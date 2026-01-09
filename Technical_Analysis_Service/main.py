@@ -9,12 +9,11 @@ CORS(app)
 def analyze():
     data = request.get_json()
     symbol = data.get('symbol')
-    history = data.get('history') # Ова е листа од речници со OHLCV податоци
+    history = data.get('history')
 
     if not history:
         return jsonify({"error": "Нема историски податоци"}), 400
 
-    # Претвори ги податоците назад во DataFrame
     df = pd.DataFrame(history)
     df['date'] = pd.to_datetime(df['date'])
     df.set_index('date', inplace=True)

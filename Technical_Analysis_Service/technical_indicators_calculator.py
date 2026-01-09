@@ -7,9 +7,6 @@ from timeframes_resampler import resample_timeframe
 
 
 def calculate_all_indicators(df_history, symbol):
-    """
-    Пресметува индикатори, генерира сигнали и пресметува Overall Signal.
-    """
     if df_history.empty or len(df_history) < 15:
         return []
 
@@ -25,11 +22,9 @@ def calculate_all_indicators(df_history, symbol):
         if df_resampled.empty or len(df_resampled) < 15:
             continue
 
-        # Пресметки (OHLCV мора да се бројки)
         for col in ['open', 'high', 'low', 'close', 'volume']:
             df_resampled[col] = pd.to_numeric(df_resampled[col], errors='coerce')
 
-        # Технички индикатори
         df_resampled['RSI'] = ta.momentum.rsi(df_resampled['close'], window=14)
         macd_ind = ta.trend.MACD(df_resampled['close'])
         df_resampled['MACD'] = macd_ind.macd()
@@ -49,7 +44,6 @@ def calculate_all_indicators(df_history, symbol):
         df_resampled['BB_High'] = bb.bollinger_hband()
         df_resampled['BB_Low'] = bb.bollinger_lband()
 
-        # ДОДАДЕНО: Volume Moving Average
         df_resampled['Volume_MA_7'] = ta.trend.sma_indicator(df_resampled['volume'], window=7)
 
         df_resampled = df_resampled.dropna(subset=['RSI', 'MACD'])
@@ -59,7 +53,6 @@ def calculate_all_indicators(df_history, symbol):
         analysis_date = df_resampled.index[-1].strftime('%Y-%m-%d')
         current_close = float(latest['close'])
 
-        # Листа на индикатори за сигнали (Вклучен Volume_MA_7)
         indicators_to_process = [
             'RSI', 'MACD', 'Stoch_K', 'Stoch_D', 'CCI',
             'SMA_7', 'EMA_14', 'WMA_14', 'BB_High', 'BB_Low', 'Volume_MA_7'
@@ -75,7 +68,6 @@ def calculate_all_indicators(df_history, symbol):
                     {'timeframe': tf_label, 'indicator': name, 'value': None, 'signal': 'N/A', 'date': analysis_date})
                 continue
 
-            # Повикување на Strategy Pattern
             signal = signal_gen.generate(
                 name,
                 float(val),
@@ -96,7 +88,6 @@ def calculate_all_indicators(df_history, symbol):
             elif signal == "SELL":
                 sell_score += 1
 
-        # ПРЕСМЕТКА НА OVERALL SIGNAL (Логиката што фалеше)
         overall = "HOLD"
         if buy_score > sell_score:
             overall = "BUY"

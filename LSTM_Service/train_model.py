@@ -23,10 +23,6 @@ def create_model():
 
 
 def train_new_model(df_prices):
-    """
-    Прима DataFrame со колона 'close'.
-    Оваа функција може да се повика од API ако сакате ре-тренирање.
-    """
     data = df_prices[['close']].values
     scaler = MinMaxScaler(feature_range=(0, 1))
     scaled_data = scaler.fit_transform(data)
@@ -42,7 +38,6 @@ def train_new_model(df_prices):
     model = create_model()
     model.fit(X, y, batch_size=32, epochs=10)
 
-    # Зачувување локално во папката на сервисот
     model.save(os.path.join(os.path.dirname(__file__), 'lstm_crypto_model.h5'))
     joblib.dump(scaler, os.path.join(os.path.dirname(__file__), 'scaler.gz'))
     return "Model trained and saved successfully."

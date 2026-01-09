@@ -3,7 +3,7 @@
 import sqlite3
 import os
 import pandas as pd
-import requests  # Додадено за микросервисна комуникација
+import requests
 from datetime import datetime
 from database import DB_FILE
 
@@ -11,13 +11,11 @@ from lstm_module.predictor_factory import PredictorFactory
 from analytics_module.sentiment_analyzer import analyze_sentiment
 from on_chain.on_chain_metrics import get_on_chain_metrics
 
-# Дефинирање на URL-то за Техничка Анализа микросервисот
 TA_SERVICE_URL = os.getenv('TA_SERVICE_URL', 'http://localhost:5002/analyze')
 
 
 class CryptoAnalyticsFacade:
     def __init__(self):
-        # Тргнат е SignalGenerator бидејќи тој сега е во Technical_Analysis_Service
         pass
 
     def _get_db_connection(self):
@@ -157,18 +155,13 @@ class CryptoAnalyticsFacade:
         }
 
     def _get_technical_analysis(self, symbol, cursor, latest_data):
-        """
-        Рефакторирано: Користи локална база, а ако податоците недостасуваат, повикува ТА Микросервис.
-        """
         ta_by_timeframe = {}
         timeframes = ['1d', '1w', '1m']
 
-        # Провери дали имаме податоци во базата
         cursor.execute("SELECT COUNT(DISTINCT timeframe) FROM technical_indicators WHERE symbol = ?", (symbol,))
         count = cursor.fetchone()[0]
 
         if count < 3:
-            # АКО НЕМА ПОДАТОЦИ, ПОВИКАЈ ГО МИКРОСЕРВИСОТ
             print(f"Повикувам Technical Analysis Service за {symbol}...")
             cursor.execute(
                 "SELECT date, open, high, low, close, volume FROM historical_data WHERE symbol = ? ORDER BY date ASC",
@@ -184,7 +177,6 @@ class CryptoAnalyticsFacade:
                 print(f"Грешка при комуникација со ТА Микросервис: {e}")
                 return {tf: {'Overall_Signal': 'Error', 'Indicators': {}} for tf in timeframes}
 
-        # Ако има податоци во база, извлечи ги (стара логика)
         for tf in timeframes:
             cursor.execute("""
                 SELECT indicator_name, value, signal 
@@ -209,7 +201,6 @@ class CryptoAnalyticsFacade:
         return ta_by_timeframe
 
     def _process_api_ta_results(self, api_results):
-        """Помошна функција за пакување на резултатите од АПИ во формат за UI."""
         formatted = {}
         for item in api_results:
             tf = item['timeframe']
